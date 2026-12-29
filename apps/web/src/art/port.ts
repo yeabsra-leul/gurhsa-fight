@@ -1,0 +1,582 @@
+/**
+ * Canvas drawing PORTED from reference/prototype-v2.html (the approved art). The shape numbers, colors
+ * and line widths are the prototype's; only what TypeScript and "read core state" needed is changed:
+ *  - the prototype's globals (c, W, top, time, P) are module variables set by drawScene();
+ *  - P[i] is a PlayerView built from the core's PlayerState by viewOf() (1 core y unit = 1 logical px);
+ *  - no screen shake, crumbs or DOM bars (those belong to the prototype's game loop, not to the art).
+ */
+import type { PlayerState } from '@gursha/core';
+
+export interface PlayerView {
+  s: 1 | -1; // direction faced
+  y: number; // mouth height
+  ch: number; // seconds charged
+  arm: '' | 'out' | 'back';
+  e: number; // arm travel 0..1
+  sz: number; // size of the thrown gursha
+  belly: number;
+  chew: number; // seconds left
+  mess: number; // seconds left
+  say: string;
+  sayT: number;
+}
+
+const TPS = 60;
+
+/** Core state -> what the prototype's drawing code reads. windup and out both draw as "out". */
+export function viewOf(p: PlayerState, i: 0 | 1, say = ''): PlayerView {
+  const flying = p.arm === 'out' || p.arm === 'windup';
+  return {
+    s: i ? -1 : 1,
+    y: p.y,
+    ch: p.arm === 'idle' ? p.charge / TPS : 0,
+    arm: flying ? 'out' : p.arm === 'back' ? 'back' : '',
+    e: flying || p.arm === 'back' ? p.travel : 0,
+    sz: p.size,
+    belly: p.belly,
+    chew: p.chew / TPS,
+    mess: p.mess / TPS,
+    say,
+    sayT: say ? 99 : 0,
+  };
+}
+
+const INK = '#2b1210';
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+let c: CanvasRenderingContext2D;
+let W = 520;
+let top = 0;
+let time = 0;
+let P: [PlayerView, PlayerView];
+
+const px = (i: number) => W / 2 + (i ? 1 : -1) * Math.min(W * 0.34, 350);
+const hand = (i: number) => {
+  const p = P[i];
+  const a = px(i) + p.s * 84;
+  const b = px(1 - i) - p.s * (42 + 24 + 17 * p.sz);
+  return a + (b - a) * p.e;
+};
+
+const ell = (x: number, y: number, a: number, b: number, f: string, st = 5) => {
+  c.beginPath();
+  c.ellipse(x, y, a, b, 0, 0, 7);
+  c.fillStyle = f;
+  c.fill();
+  if (st) {
+    c.lineWidth = st;
+    c.strokeStyle = INK;
+    c.stroke();
+  }
+};
+const path = (f: string, fn: () => void, st = 5) => {
+  c.beginPath();
+  fn();
+  if (f) {
+    c.fillStyle = f;
+    c.fill();
+  }
+  if (st) {
+    c.lineWidth = st;
+    c.strokeStyle = INK;
+    c.stroke();
+  }
+};
+
+// A gursha: injera gathered around wot. Drawn facing right, centred on x,y.
+function food(x: number, y: number, r: number) {
+  c.save();
+  c.translate(x, y);
+  c.lineJoin = 'round';
+  // wot spilling out of the front, lumpy
+  const lumps = [
+    [0.62, -0.42, 0.42],
+    [0.92, -0.02, 0.4],
+    [0.66, 0.38, 0.4],
+    [0.5, 0, 0.5],
+  ];
+  for (const [a, b, q] of lumps) ell(a * r, b * r, q * r + 3, q * r + 3, INK, 0);
+  for (const [a, b, q] of lumps) ell(a * r, b * r, q * r - 1.5, q * r - 1.5, '#c9301c', 0);
+  ell(0.82 * r, -0.36 * r, 0.17 * r, 0.13 * r, '#f0b429', 0);
+  ell(0.98 * r, 0.16 * r, 0.14 * r, 0.12 * r, '#f0b429', 0);
+  ell(0.72 * r, 0.5 * r, 0.2 * r, 0.1 * r, '#4d8b31', 0);
+  c.beginPath();
+  c.ellipse(0.96 * r, -0.12 * r, 0.13 * r, 0.07 * r, -0.5, 0, 7);
+  c.fillStyle = '#ff9a7d';
+  c.fill();
+  if (r > 27)
+    path(
+      '#c9301c',
+      () => {
+        c.moveTo(0.62 * r, 0.72 * r);
+        c.quadraticCurveTo(0.62 * r, 1.22 * r, 0.74 * r, 1.24 * r);
+        c.quadraticCurveTo(0.88 * r, 1.22 * r, 0.84 * r, 0.66 * r);
+      },
+      3,
+    );
+  // injera wrap, open at the front with a soft wavy lip
+  const wrap = () => {
+    c.moveTo(0.42 * r, -0.98 * r);
+    c.bezierCurveTo(-0.3 * r, -1.15 * r, -1.05 * r, -0.75 * r, -1.08 * r, -0.02 * r);
+    c.bezierCurveTo(-1.08 * r, 0.75 * r, -0.35 * r, 1.08 * r, 0.4 * r, 0.98 * r);
+    c.quadraticCurveTo(0.72 * r, 0.86 * r, 0.46 * r, 0.62 * r);
+    c.quadraticCurveTo(0.2 * r, 0.42 * r, 0.38 * r, 0.2 * r);
+    c.quadraticCurveTo(0.56 * r, 0, 0.3 * r, -0.2 * r);
+    c.quadraticCurveTo(0.14 * r, -0.42 * r, 0.42 * r, -0.58 * r);
+    c.quadraticCurveTo(0.74 * r, -0.8 * r, 0.42 * r, -0.98 * r);
+    c.closePath();
+  };
+  path('#e3c79b', wrap, 4.5);
+  c.save();
+  c.beginPath();
+  wrap();
+  c.clip();
+  ell(-0.25 * r, 1.0 * r, 1.1 * r, 0.42 * r, '#c9a673', 0);
+  for (const [a, b] of [
+    [-0.1, -0.72],
+    [-0.48, -0.5],
+    [-0.05, -0.3],
+    [-0.75, -0.12],
+    [-0.35, -0.05],
+    [0.08, 0.1],
+    [-0.6, 0.3],
+    [-0.12, 0.45],
+    [0.2, 0.75],
+    [-0.4, 0.72],
+    [0.25, -0.82],
+  ])
+    ell(a * r, b * r, 0.065 * r + 0.6, 0.05 * r + 0.5, '#9c7746', 0);
+  c.restore();
+  c.restore();
+}
+
+// chunky cartoon finger: a rounded stroke with an outline
+function finger(p: number[], w: number, k: string) {
+  for (const [q, f] of [
+    [w + 8, INK],
+    [w, k],
+  ] as [number, string][]) {
+    c.beginPath();
+    c.moveTo(p[0]!, p[1]!);
+    c.quadraticCurveTo(p[2]!, p[3]!, p[4]!, p[5]!);
+    c.lineCap = 'round';
+    c.lineWidth = q;
+    c.strokeStyle = f;
+    c.stroke();
+  }
+  c.lineCap = 'butt';
+}
+const nail = (x: number, y: number, a: number) => {
+  c.beginPath();
+  c.ellipse(x, y, 3.6, 2.8, a, 0, 7);
+  c.fillStyle = '#f3cfae';
+  c.fill();
+};
+const foodR = (p: PlayerView) => 20 + 17 * (p.arm === 'out' ? p.sz : clamp(p.ch / 1.6, 0, 1));
+
+// x,y is the palm. pose: 'hold' | 'open' | 'rest'
+function drawHand(x: number, y: number, s: number, skin: string, sh: string, pose: 'hold' | 'open' | 'rest', r: number, wob: number) {
+  c.save();
+  c.translate(x, y);
+  c.scale(s, 1);
+  if (pose === 'hold') {
+    const F = r + 17;
+    finger([6, 12, F * 0.6, r + 16, F + r * 0.22, r * 0.92], 11, sh); // little finger, behind the food
+    ell(0, 3, 22, 20, skin, 4.5);
+    food(F + wob, 0, r);
+    const tips = [
+      [0.0, 0.5],
+      [-0.1, 0.8],
+      [-0.3, 1.04],
+    ];
+    for (let n = 2; n >= 0; n--) {
+      const ex = F + tips[n]![0]! * r,
+        ey = tips[n]![1]! * r + 2;
+      finger([2, 7 + n * 4, F * 0.42, ey + 9, ex, ey], 11.5, skin);
+      nail(ex + 1.5, ey - 0.5, -0.2);
+    }
+    const tx = F - 0.42 * r,
+      ty = -0.66 * r;
+    finger([0, -7, F * 0.3, -r * 0.9 - 6, tx, ty], 12.5, skin);
+    nail(tx + 1.5, ty + 0.5, 0.4);
+    ell(-3, 3, 16.5, 14.5, skin, 0);
+  } else {
+    const o = pose === 'open',
+      f = o
+        ? [
+            [-0.62, 34],
+            [-0.2, 40],
+            [0.2, 38],
+            [0.62, 31],
+          ]
+        : [
+            [-0.02, 28],
+            [0.24, 31],
+            [0.5, 29],
+            [0.78, 24],
+          ];
+    const t = o ? [-1.35, 30] : [-0.75, 25];
+    finger(
+      [0, -6, Math.cos(t[0]! - 0.35) * t[1]! * 0.7, -6 + Math.sin(t[0]! - 0.35) * t[1]! * 0.7, 4 + Math.cos(t[0]!) * t[1]!, -6 + Math.sin(t[0]!) * t[1]!],
+      12.5,
+      skin,
+    );
+    ell(0, 3, 22, 20, skin, 4.5);
+    for (let n = 3; n >= 0; n--) {
+      const [a, l] = f[n]!,
+        by = -8 + n * 7,
+        bend = o ? 0 : 0.32,
+        ex = 12 + Math.cos(a! + bend) * l!,
+        ey = by + Math.sin(a! + bend) * l!;
+      finger([8, by, 12 + Math.cos(a!) * l! * 0.6, by + Math.sin(a!) * l! * 0.6, ex, ey], 11, skin);
+    }
+    ell(-1, 3, 17, 15, skin, 0);
+  }
+  c.restore();
+}
+
+function room() {
+  c.fillStyle = '#12766d';
+  c.fillRect(0, -top, W, 600 + top);
+  c.fillStyle = '#0f675f';
+  for (let x = (W / 2) % 90 - 90; x < W; x += 90) c.fillRect(x, -top, 45, 600 + top);
+  // window
+  const m = W / 2;
+  path('#ffd66b', () => c.roundRect(m - 72, 40, 144, 150, [72, 72, 8, 8]), 6);
+  c.save();
+  c.beginPath();
+  c.roundRect(m - 69, 43, 138, 144, [69, 69, 6, 6]);
+  c.clip();
+  ell(m + 22, 104, 24, 24, '#fff3c4', 0);
+  path(
+    '#d9793b',
+    () => {
+      c.moveTo(m - 80, 190);
+      c.lineTo(m - 80, 150);
+      c.lineTo(m - 45, 128);
+      c.lineTo(m - 15, 130);
+      c.quadraticCurveTo(m + 20, 165, m + 80, 140);
+      c.lineTo(m + 80, 190);
+    },
+    0,
+  );
+  c.restore();
+  path(
+    '',
+    () => {
+      c.moveTo(m, 40);
+      c.lineTo(m, 190);
+      c.moveTo(m - 72, 120);
+      c.lineTo(m + 72, 120);
+    },
+    5,
+  );
+  // woven plates on the wall
+  for (const s of [-1, 1]) {
+    const x = m + s * Math.min(W * 0.34, 350),
+      y = 66;
+    (
+      [
+        [44, '#e8452c'],
+        [33, '#ffc72e'],
+        [22, '#fff6df'],
+        [11, '#e8452c'],
+      ] as [number, string][]
+    ).forEach(([r, k]) => ell(x, y, r, r, k, 3));
+  }
+  c.fillStyle = '#b5382b';
+  c.fillRect(0, 500, W, 100);
+  c.fillStyle = '#93281f';
+  for (let x = (W / 2) % 80 - 80; x < W; x += 80)
+    path(
+      '#93281f',
+      () => {
+        c.moveTo(x, 600);
+        c.lineTo(x + 40, 515);
+        c.lineTo(x + 80, 600);
+      },
+      0,
+    );
+  c.fillStyle = INK;
+  c.fillRect(0, 496, W, 5);
+}
+
+function mesob() {
+  const m = W / 2,
+    w = Math.min(118, W * 0.2);
+  ell(m, 578, w * 0.95, 16, '#6d1b16', 0);
+  c.save();
+  path('#f0b429', () => {
+    c.moveTo(m - w, 462);
+    c.quadraticCurveTo(m - w * 0.9, 515, m - w * 0.35, 522);
+    c.lineTo(m - w * 0.75, 580);
+    c.lineTo(m + w * 0.75, 580);
+    c.lineTo(m + w * 0.35, 522);
+    c.quadraticCurveTo(m + w * 0.9, 515, m + w, 462);
+    c.closePath();
+  });
+  c.clip();
+  for (let r = 0; r < 2; r++)
+    for (let x = -6; x < 7; x++)
+      path(
+        r ? '#12766d' : '#e8452c',
+        () => {
+          const X = m + x * 34,
+            Y = r ? 578 : 512;
+          c.moveTo(X - 17, Y);
+          c.lineTo(X, Y - 26);
+          c.lineTo(X + 17, Y);
+        },
+        0,
+      );
+  c.restore();
+  ell(m, 460, w * 1.08, 25, '#e8452c');
+  ell(m, 455, w * 0.95, 19, '#c99b6d', 3);
+  (
+    [
+      [-0.5, 0, '#d2381f'],
+      [-0.1, -7, '#f0b429'],
+      [0.35, -4, '#4d8b31'],
+      [0.1, 7, '#8a2a14'],
+      [0.62, 4, '#f0b429'],
+    ] as [number, number, string][]
+  ).forEach(([x, y, k]) => ell(m + x * w, 454 + y, w * 0.18, 6, k, 0));
+}
+
+function body(i: number) {
+  const p = P[i]!,
+    x = px(i),
+    s = p.s,
+    y = p.y - 22,
+    f = p.belly / 100,
+    skin = i ? '#8a5230' : '#a4683f',
+    sh = i ? '#6f3f23' : '#875230';
+  const lean = p.arm ? p.e * 16 * s : 0,
+    hx = x + lean,
+    bw = 62 + f * 42;
+  // robe with a bulging belly
+  c.save();
+  path('#fff6df', () => {
+    c.moveTo(hx - 30, y + 48);
+    c.bezierCurveTo(x - 80, y + 80, x - bw - 10, 470, x - bw, 600);
+    c.lineTo(x + bw, 600);
+    c.bezierCurveTo(x + bw + (s > 0 ? f * 46 : 0), 470, x + 80, y + 80, hx + 30, y + 48);
+    c.closePath();
+  });
+  c.clip();
+  c.fillStyle = '#e6d6b4';
+  c.fillRect(s > 0 ? x - 140 : x + 34, y + 40, 106, 600);
+  const k = i ? ['#12766d', '#ffc72e', '#12766d'] : ['#e8452c', '#ffc72e', '#4d8b31'];
+  k.forEach((q, n) => {
+    c.fillStyle = q;
+    c.fillRect(x - 9 + (n - 1) * 9, y + 40, 9, 600);
+  });
+  k.forEach((q, n) => {
+    c.fillStyle = q;
+    c.fillRect(x - 150, 566 + n * 9, 300, 9);
+  });
+  c.restore();
+  path('', () => {
+    c.moveTo(x + bw, 600);
+    c.moveTo(x - bw, 600);
+  });
+  // neck, hair behind, head
+  path(skin, () => c.roundRect(hx - 17, y + 30, 34, 40, 10));
+  if (!i) {
+    path('#22130f', () => {
+      c.ellipse(hx - 14 * s, y + 4, 66, 70, 0, 0, 7);
+    });
+    ell(hx - 58 * s, y + 62, 24, 28, '#22130f');
+  } else ell(hx - 6 * s, y - 16, 60, 54, '#22130f');
+  ell(hx, y, 56, 60, skin);
+  c.save();
+  c.beginPath();
+  c.ellipse(hx, y, 53, 57, 0, 0, 7);
+  c.clip();
+  ell(hx - 52 * s, y + 14, 30, 66, sh, 0);
+  if (!i) {
+    path(
+      '#22130f',
+      () => {
+        c.ellipse(hx - 8 * s, y - 50, 64, 30, 0, 0, 7);
+      },
+      0,
+    );
+    c.strokeStyle = '#5b382b';
+    c.lineWidth = 3;
+    for (let n = -3; n < 4; n++) {
+      c.beginPath();
+      c.moveTo(hx + n * 15, y - 62);
+      c.quadraticCurveTo(hx + n * 17 - 8 * s, y - 40, hx + n * 16 - 14 * s, y - 24);
+      c.stroke();
+    }
+  } else {
+    path(
+      '#22130f',
+      () => {
+        c.ellipse(hx - 6 * s, y - 52, 62, 26, 0, 0, 7);
+      },
+      0,
+    );
+    path(
+      '#22130f',
+      () => {
+        c.moveTo(hx - 60, y + 10);
+        c.quadraticCurveTo(hx, y + 40, hx + 60, y + 10);
+        c.lineTo(hx + 60, y + 70);
+        c.lineTo(hx - 60, y + 70);
+      },
+      0,
+    );
+  }
+  c.restore();
+  ell(hx - 46 * s, y + 6, 10, 14, skin, 4);
+  if (!i) ell(hx - 46 * s, y + 26, 6, 8, '#ffc72e', 3);
+  // eyes: widen when food is coming
+  const scared = P[1 - i]!.arm === 'out',
+    done = p.belly >= 100;
+  for (const e of [-2, 30]) {
+    const ex = hx + e * s,
+      ey = y - 8;
+    if (done) {
+      path(
+        '',
+        () => {
+          c.moveTo(ex - 8, ey - 7);
+          c.lineTo(ex + 8, ey + 7);
+          c.moveTo(ex + 8, ey - 7);
+          c.lineTo(ex - 8, ey + 7);
+        },
+        5,
+      );
+    } else {
+      ell(ex, ey, 11, scared ? 15 : 12, '#fff', 4);
+      ell(ex + 4 * s, ey + clamp((P[1 - i]!.y - p.y) / 25, -5, 5), 5, 6, INK, 0);
+    }
+    path(
+      '',
+      () => {
+        c.moveTo(ex - 11, ey - (scared ? 25 : 20));
+        c.lineTo(ex + 11, ey - (scared ? 25 : 20) + (p.ch > 0 ? 6 * s : 0));
+      },
+      5,
+    );
+  }
+  // mouth
+  const mx = hx + 20 * s,
+    my = y + 26;
+  if (p.chew > 0) {
+    const q = Math.sin(time * 30) * 4;
+    ell(hx + 34 * s, my, 24, 20 + q, skin, 4);
+    path(
+      '',
+      () => {
+        c.moveTo(mx + 4 * s, my + q);
+        c.lineTo(mx + 24 * s, my - q);
+      },
+      5,
+    );
+  } else if (done) path('', () => c.arc(mx, my + 10, 12, 3.4, 6), 5);
+  else {
+    const g = p.ch > 0 || scared ? 14 : 10;
+    ell(mx, my, 17, g, '#5a100e', 4);
+    ell(mx, my + g * 0.5, 9, g * 0.35, '#f0785f', 0);
+  }
+  if (p.mess > 0) {
+    c.globalAlpha = Math.min(1, p.mess);
+    ell(hx + 8 * s, y + 2, 22, 13, '#d2381f', 0);
+    ell(hx + 34 * s, y - 22, 12, 9, '#f0b429', 0);
+    ell(hx - 12 * s, y + 24, 10, 8, '#d2381f', 0);
+    c.globalAlpha = 1;
+  }
+}
+
+function arm(i: number) {
+  const p = P[i]!,
+    x = px(i),
+    X = hand(i),
+    low = p.ch > 0 ? Math.max(0, 1 - p.ch / 0.12) : p.arm === 'out' ? 0 : p.arm ? 1 - p.e : 1,
+    Y = p.y + low * 64,
+    sy = p.y + 66,
+    skin = i ? '#8a5230' : '#a4683f';
+  c.lineCap = 'round';
+  const line = (w: number, k: string, t = 1) => {
+    c.beginPath();
+    c.moveTo(x + p.s * 22, sy);
+    const bx = lerp(x + p.s * 62, (x + X) / 2, p.e),
+      by = sy + 30 * (1 - p.e);
+    if (t < 1) {
+      c.lineTo(x + p.s * 48, sy + 14 * (1 - p.e));
+    } else c.quadraticCurveTo(bx, by, X - p.s * 14, Y + 8);
+    c.strokeStyle = k;
+    c.lineWidth = w;
+    c.stroke();
+  };
+  line(32, INK);
+  line(22, skin);
+  line(42, INK, 0.5);
+  line(32, '#fff6df', 0.5);
+  c.lineCap = 'butt';
+  const hold = p.arm === 'out' || p.ch > 0,
+    r = foodR(p),
+    wob = p.ch > 1.7 ? Math.sin(time * 50) * 3 : 0;
+  if (p.ch > 0) {
+    const g = X + p.s * (r * 2 + 26);
+    c.setLineDash([4, 14]);
+    c.strokeStyle = '#fff6dfaa';
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(g, Y);
+    c.lineTo(g + p.s * W * 0.13, Y);
+    c.stroke();
+    c.setLineDash([]);
+  }
+  drawHand(X, Y, p.s, skin, i ? '#6f3f23' : '#875230', hold ? 'hold' : p.arm === 'back' ? 'open' : 'rest', r, wob);
+}
+
+function bubble(i: number) {
+  const p = P[i]!;
+  if (p.sayT <= 0 || !p.say) return;
+  const x = clamp(px(i) + p.s * 56, 100, W - 100),
+    y = p.y - 122;
+  c.font = '900 30px "Noto Sans Ethiopic",Nunito,sans-serif';
+  const w = c.measureText(p.say).width / 2 + 20;
+  path('#fff6df', () => {
+    c.moveTo(x - p.s * 20, y + 22);
+    c.lineTo(x - p.s * 34, y + 48);
+    c.lineTo(x + p.s * 4, y + 22);
+  });
+  path('#fff6df', () => c.roundRect(x - w, y - 28, w * 2, 54, 18));
+  c.fillStyle = '#fff6df';
+  c.fillRect(Math.min(x - p.s * 18, x + p.s * 2), y + 16, 20, 8);
+  c.fillStyle = '#c4281b';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(p.say, x, y);
+}
+
+export interface SceneOpts {
+  /** Logical width (520 on the 360px phone layout) and the extra height above the 600-high scene. */
+  W?: number;
+  top?: number;
+  /** Seconds, for the chew and wobble animation. */
+  time: number;
+}
+
+/** Draws the whole scene. The caller sets the transform (scale for DPR / fit); this uses logical units. */
+export function drawScene(ctx: CanvasRenderingContext2D, views: [PlayerView, PlayerView], o: SceneOpts): void {
+  c = ctx;
+  W = o.W ?? 520;
+  top = o.top ?? 0;
+  time = o.time;
+  P = views;
+  room();
+  body(0);
+  body(1);
+  mesob();
+  arm(0);
+  arm(1);
+  bubble(0);
+  bubble(1);
+}
