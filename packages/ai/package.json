@@ -1,0 +1,14 @@
+{
+  "name": "@gursha/ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": { "@gursha/core": "*" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p .",
+    "matches": "tsx scripts/matches.ts"
+  }
+}

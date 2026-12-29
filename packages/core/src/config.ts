@@ -23,7 +23,7 @@ export interface GameConfig {
   overchargeSeconds: number; // charge beyond this and the food falls apart
 
   // Throwing. Arm travel is 0..1; the renderer maps it to pixels.
-  windupSeconds: number; // 0 offline, 0.2 online (Phase 2)
+  windupSeconds: number; // 0.2 in every mode: a visible, fair wind-up before the arm flies
   travelBaseSeconds: number;
   travelSizeSeconds: number; // total = base + size * this
   retractSeconds: number;
@@ -66,7 +66,7 @@ export const CONFIG: GameConfig = {
   minChargeSeconds: 0.25,
   overchargeSeconds: 2.3,
 
-  windupSeconds: 0,
+  windupSeconds: 0.2,
   travelBaseSeconds: 0.36,
   travelSizeSeconds: 0.2,
   retractSeconds: 0.28,
@@ -160,3 +160,25 @@ export function deriveRules(c: GameConfig): Rules {
 }
 
 export const RULES: Rules = deriveRules(CONFIG);
+
+/**
+ * Game variants are plain config overrides, used the same way by solo and online play.
+ * Every one must pass the balance test (test/rules.test.ts).
+ */
+export const VARIANTS = {
+  classic: {},
+  quick: { bellyMax: 60 },
+  feast: { bellyMax: 160 },
+  grandma: { chargeFullSeconds: 1.0, overchargeSeconds: 1.4 },
+} as const satisfies Record<string, Partial<GameConfig>>;
+
+export type VariantId = keyof typeof VARIANTS;
+export const VARIANT_IDS = Object.keys(VARIANTS) as VariantId[];
+
+export function isVariantId(v: unknown): v is VariantId {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(VARIANTS, v);
+}
+
+export function rulesForVariant(id: VariantId): Rules {
+  return deriveRules({ ...CONFIG, ...VARIANTS[id] });
+}

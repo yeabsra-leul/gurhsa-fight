@@ -1,10 +1,11 @@
-import { RULES, createInitialState, step, type PlayerInput } from '@gursha/core';
+import { RULES, VARIANT_IDS, createInitialState, freshPlayer, rulesForVariant, step, type PlayerInput } from '@gursha/core';
 import { describe, expect, it } from 'vitest';
-import { foodRadius, handXAt } from '../art/port';
+import { artSeconds, foodRadius, handXAt, viewOf } from '../art/port';
 import { Engine, MAX_CATCH_UP_TICKS } from './engine';
 import { InputHub } from './inputhub';
 import { blend, isReset } from './interp';
 import { Latch } from './latch';
+import { DEFAULT_PREFS, loadPrefs, savePrefs } from './prefs';
 import { K_MAX, K_MIN, armExponent, clashGap, layout, meetingExtension } from './layout';
 
 describe('latch: a press or a release between two ticks counts for one tick', () => {
@@ -58,8 +59,9 @@ describe('latch: a press or a release between two ticks counts for one tick', ()
   it('through the core: a one-tick tap throws, and release+press after a hit really releases', () => {
     const hub = new InputHub();
     let s = createInitialState(1);
+    const idle: PlayerInput = { move: 0, targetY: null, hold: false };
     const run = (n: number) => {
-      for (let i = 0; i < n; i++) s = step(s, hub.sample()).state;
+      for (let i = 0; i < n; i++) s = step(s, [hub.sample(), idle]).state;
     };
     run(RULES.countdownTicks + 1);
     expect(s.phase).toBe('playing');
@@ -69,85 +71,90 @@ describe('latch: a press or a release between two ticks counts for one tick', ()
     expect(s.players[0].arm).not.toBe('idle'); // the tap was not lost: it threw
 
     // a player who is locked out (needRelease) can free themselves with a release+press between ticks
-    s.players[1].needRelease = true;
+    s.players[0].needRelease = true;
     hub.keyDown('ArrowLeft');
     run(3);
     hub.keyUp('ArrowLeft');
     hub.keyDown('ArrowLeft');
     run(1);
-    expect(s.players[1].needRelease).toBe(false);
+    expect(s.players[0].needRelease).toBe(false);
   });
 });
 
-describe('two fingers and sliding', () => {
-  const base: [number, number] = [275, 275];
-
-  it('two fingers at once: each side steers and holds its own player', () => {
+describe('one human: the whole screen and either keyboard scheme', () => {
+  it('any finger anywhere holds; its slide steers (1.3x), clamped to the mouth range', () => {
     const hub = new InputHub();
-    expect(hub.pointerDown(1, 0.2, 300, base)).toBe(0);
-    expect(hub.pointerDown(2, 0.8, 250, base)).toBe(1);
+    hub.pointerDown(1, 300, 275);
     hub.pointerMove(1, 310); // +10 logical px -> 13 px of mouth height
-    hub.pointerMove(2, 240);
-    const [a, b] = hub.sample();
-    expect(a.hold && b.hold).toBe(true);
-    expect(a.targetY).toBeCloseTo(275 + 10 * 1.3);
-    expect(b.targetY).toBeCloseTo(275 - 10 * 1.3);
-    hub.pointerUp(1);
-    const [a2, b2] = hub.sample();
-    expect(a2.hold).toBe(false);
-    expect(a2.targetY).toBeNull();
-    expect(b2.hold).toBe(true); // the other finger is untouched
-  });
-
-  it('a finger that slides across the middle keeps its original player', () => {
-    const hub = new InputHub();
-    hub.pointerDown(7, 0.1, 300, base);
-    hub.pointerMove(7, 200); // x is not even looked at again
-    expect(hub.playerOf(7)).toBe(0);
-    const [a, b] = hub.sample();
+    const a = hub.sample();
     expect(a.hold).toBe(true);
+    expect(a.targetY).toBeCloseTo(275 + 13);
+    hub.pointerMove(1, -5000);
+    expect(hub.sample().targetY).toBe(RULES.minY);
+    hub.pointerUp(1);
+    const b = hub.sample();
     expect(b.hold).toBe(false);
     expect(b.targetY).toBeNull();
   });
 
-  it('targets are clamped to the mouth range', () => {
+  it('two fingers at once: holding continues until the last one lifts; the oldest finger aims', () => {
     const hub = new InputHub();
-    hub.pointerDown(1, 0.2, 300, base);
-    hub.pointerMove(1, -5000);
-    expect(hub.sample()[0].targetY).toBe(RULES.minY);
+    hub.pointerDown(1, 100, 275);
+    hub.pointerDown(2, 400, 275);
+    hub.pointerMove(1, 110);
+    hub.pointerMove(2, 380); // the second finger moving does not take over the aim
+    expect(hub.sample().targetY).toBeCloseTo(275 + 13);
+    hub.pointerUp(1);
+    expect(hub.sample().hold).toBe(true); // the other finger is still down
+    expect(hub.sample().targetY).toBeCloseTo(275 + (380 - 400) * 1.3); // now the second finger aims
+    hub.pointerUp(2);
+    expect(hub.sample().hold).toBe(false);
+  });
+
+  it('a finger can slide anywhere (across the middle, off the edges) and stays the same finger', () => {
+    const hub = new InputHub();
+    hub.pointerDown(7, 300, 300);
+    for (const y of [250, 150, 500, 320]) hub.pointerMove(7, y);
+    expect(hub.fingerCount).toBe(1);
+    expect(hub.sample().hold).toBe(true);
   });
 
   it('a quick tap with a finger still counts as a one-tick hold', () => {
     const hub = new InputHub();
     hub.sample();
-    hub.pointerDown(1, 0.2, 300, base);
+    hub.pointerDown(1, 300, 275);
     hub.pointerUp(1);
-    expect(hub.sample()[0].hold).toBe(true);
-    expect(hub.sample()[0].hold).toBe(false);
+    expect(hub.sample().hold).toBe(true);
+    expect(hub.sample().hold).toBe(false);
   });
 
-  it('releaseAll lets go of keys and fingers', () => {
+  it('releaseAll lets go of keys and fingers, leaving nothing pending', () => {
     const hub = new InputHub();
     hub.keyDown('KeyD');
     hub.keyDown('ArrowDown');
-    hub.pointerDown(1, 0.9, 300, base);
+    hub.pointerDown(1, 300, 275);
     hub.releaseAll();
-    const [a, b] = hub.sample();
-    const none: PlayerInput = { move: 0, targetY: null, hold: false };
-    expect(a).toEqual(none);
-    expect(b).toEqual(none);
+    expect(hub.sample()).toEqual({ move: 0, targetY: null, hold: false });
   });
 
-  it('keys: W/S/D for the first player, arrows for the second', () => {
+  it('both keyboard schemes steer and hold the same player', () => {
+    for (const [up, down, hold] of [['KeyW', 'KeyS', 'KeyD'], ['ArrowUp', 'ArrowDown', 'ArrowLeft'], ['ArrowUp', 'KeyS', 'Space']] as const) {
+      const hub = new InputHub();
+      hub.keyDown(up);
+      expect(hub.sample()).toMatchObject({ move: -1, hold: false });
+      hub.keyUp(up);
+      hub.keyDown(down);
+      hub.keyDown(hold);
+      expect(hub.sample()).toMatchObject({ move: 1, hold: true });
+      hub.keyUp(hold);
+      expect(hub.sample().hold).toBe(false);
+    }
+  });
+
+  it('keys that are not the game\'s are ignored', () => {
     const hub = new InputHub();
-    hub.keyDown('KeyW');
-    hub.keyDown('ArrowDown');
-    hub.keyDown('ArrowLeft');
-    const [a, b] = hub.sample();
-    expect(a.move).toBe(-1);
-    expect(a.hold).toBe(false);
-    expect(b.move).toBe(1);
-    expect(b.hold).toBe(true);
+    hub.keyDown('KeyZ');
+    expect(hub.sample()).toEqual({ move: 0, targetY: null, hold: false });
   });
 });
 
@@ -261,5 +268,56 @@ describe('engine and interpolation', () => {
     b.players[0].charge = 0;
     b.players[0].arm = 'out';
     expect(blend(a, b, 0.5)[0].charge).toBe(0);
+  });
+});
+
+describe('variants in the art and the HUD', () => {
+  it('belly is drawn as a share of this variant\'s bellyMax', () => {
+    for (const id of VARIANT_IDS) {
+      const rules = rulesForVariant(id);
+      const p = freshPlayer(rules);
+      p.belly = rules.bellyMax / 2;
+      expect(viewOf(p, 0, '', 1, rules).belly).toBeCloseTo(50);
+      p.belly = rules.bellyMax;
+      expect(viewOf(p, 0, '', 1, rules).belly).toBe(100); // full is full
+    }
+  });
+
+  it('the gursha grows to full size exactly when the variant says charge is full', () => {
+    for (const id of VARIANT_IDS) {
+      const r = rulesForVariant(id);
+      expect(artSeconds(r.chargeFullTicks, r)).toBeCloseTo(1.6);
+      expect(artSeconds(r.overchargeTicks, r)).toBeCloseTo(2.3);
+    }
+    // classic is exactly charge / 60, as the prototype had it
+    expect(artSeconds(100, RULES)).toBeCloseTo(100 / 60);
+  });
+
+  it('the windup draws as the hold pose at the hand, arm not yet moving', () => {
+    const p = freshPlayer(RULES);
+    p.arm = 'windup';
+    p.size = 0.6;
+    const v = viewOf(p, 0);
+    expect(v.arm).toBe('out');
+    expect(v.e).toBe(0);
+    expect(v.sz).toBe(0.6);
+  });
+});
+
+describe('remembered choices', () => {
+  const store = (v: string | null) => ({ getItem: () => v });
+
+  it('falls back to defaults for nothing, junk or unknown values', () => {
+    expect(loadPrefs(store(null))).toEqual(DEFAULT_PREFS);
+    expect(loadPrefs(store('not json'))).toEqual(DEFAULT_PREFS);
+    expect(loadPrefs(store(JSON.stringify({ difficulty: 'impossible', variant: 'nope' })))).toEqual(DEFAULT_PREFS);
+    expect(loadPrefs(undefined)).toEqual(DEFAULT_PREFS);
+  });
+
+  it('round-trips valid choices, and keeps a valid half of a half-valid record', () => {
+    let saved = '';
+    savePrefs({ difficulty: 'hard', variant: 'grandma' }, { setItem: (_k, v) => void (saved = v) });
+    expect(loadPrefs(store(saved))).toEqual({ difficulty: 'hard', variant: 'grandma' });
+    expect(loadPrefs(store(JSON.stringify({ difficulty: 'easy', variant: 'x' })))).toEqual({ difficulty: 'easy', variant: DEFAULT_PREFS.variant });
   });
 });

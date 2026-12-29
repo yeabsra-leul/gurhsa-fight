@@ -1,11 +1,12 @@
-import { RULES, type GameEvent, type GameState, type PlayerInput } from '@gursha/core';
+import { type GameEvent, type GameState, type PlayerInput, type Rules, type VariantId, rulesForVariant } from '@gursha/core';
+import { Bot, type Level } from '@gursha/ai';
 import { Engine } from './engine';
 import { Effects } from './fx';
 import { drawFrame } from './frame';
 import { InputHub, USED_KEYS } from './inputhub';
 import { armExponent, layout } from './layout';
 
-export type Screen = 'start' | 'play' | 'paused' | 'over' | 'debug';
+export type Screen = 'play' | 'paused' | 'over' | 'debug';
 
 /** What the React HUD shows. Only changes a few times a round, so React re-renders rarely. */
 export interface Hud {
@@ -20,12 +21,14 @@ export interface Hud {
 }
 
 export const NAMES = ['Selam', 'Dawit'] as const;
+/** The human is always Selam (left); the computer is Dawit. */
+export const HUMAN = 0 as const;
 const seed = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 1) >>> 0;
 const hudKey = (h: Hud) => JSON.stringify(h);
 
-export function deriveHud(s: GameState, screen: Screen): Hud {
+export function deriveHud(s: GameState, screen: Screen, rules: Rules): Hud {
   let big = '';
-  if (s.phase === 'countdown') big = String(Math.ceil((RULES.countdownTicks - s.phaseTick) / RULES.tickRate));
+  if (s.phase === 'countdown') big = String(Math.ceil((rules.countdownTicks - s.phaseTick) / rules.tickRate));
   else if (s.phase === 'playing' && s.phaseTick < 40) big = 'GO!';
   let banner = '';
   if (s.phase === 'roundOver') banner = s.roundWinner === null ? 'Both full! Replay the round' : `${NAMES[s.roundWinner]} wins the round`;
@@ -36,15 +39,23 @@ export interface AppHooks {
   onHud(h: Hud): void;
 }
 
+export interface AppOptions {
+  difficulty: Level;
+  variant: VariantId;
+}
+
 /**
- * Owns the loop, the engine, effects and input listeners. Plain TypeScript, not React: it draws
- * straight to the canvas and the belly bars every frame and only tells React when the HUD text changes.
+ * Owns the loop, the engine, the computer player, effects and input listeners. Plain TypeScript, not
+ * React: it draws straight to the canvas and the belly bars every frame and only tells React when the
+ * HUD text changes.
  */
 export class GameApp {
-  readonly engine = new Engine(seed());
+  readonly rules: Rules;
+  readonly engine: Engine;
   readonly fx = new Effects();
   readonly hub = new InputHub();
-  private screen: Screen = 'start';
+  private bot: Bot;
+  private screen: Screen = 'play';
   private raf = 0;
   private last = 0;
   private lastKey = '';
@@ -58,7 +69,11 @@ export class GameApp {
     private readonly stage: HTMLElement,
     private readonly bars: [HTMLElement, HTMLElement],
     private readonly hooks: AppHooks,
+    private readonly opts: AppOptions,
   ) {
+    this.rules = rulesForVariant(opts.variant);
+    this.engine = new Engine(seed(), this.rules);
+    this.bot = new Bot(opts.difficulty, seed(), 1, this.rules);
     this.ctx = canvas.getContext('2d')!;
     this.bindInput();
     this.raf = requestAnimationFrame(this.loop);
@@ -66,12 +81,18 @@ export class GameApp {
 
   // ----------------------------------------------------------- control
 
+  /** A fresh match: new seed, countdown starts now. */
   start(): void {
     this.engine.reset(seed());
+    this.bot = new Bot(this.opts.difficulty, seed(), 1, this.rules);
     this.fx.reset();
     this.hub.releaseAll();
     this.last = 0;
     this.screen = 'play';
+  }
+
+  pause(): void {
+    this.interrupt();
   }
 
   resume(): void {
@@ -98,7 +119,7 @@ export class GameApp {
     const dt = this.last ? Math.min(t - this.last, 1000) : 0;
     this.last = t;
     if (this.screen === 'play') {
-      const events = this.engine.advance(dt, () => this.hub.sample());
+      const events = this.engine.advance(dt, () => [this.hub.sample(), this.bot.act(this.engine.state)]);
       if (events.length) this.afterTicks(events);
       this.fx.update(Math.min(dt, 100) / 1000);
       if (this.engine.state.phase === 'matchOver') this.screen = 'over';
@@ -127,16 +148,16 @@ export class GameApp {
     }
     const s = this.engine.state;
     const a = this.screen === 'play' ? this.engine.alpha : 1;
-    drawFrame(this.ctx, w, h, dpr, this.engine.prev, s, a, this.fx, time, this.reduced);
-    // belly bars: straight to the DOM, only when the number changes
+    drawFrame(this.ctx, w, h, dpr, this.engine.prev, s, a, this.fx, time, this.reduced, this.rules);
+    // belly bars: straight to the DOM, as a share of this variant's bellyMax, only when the number changes
     for (const i of [0, 1] as const) {
-      const v = Math.round(s.players[i].belly * 10) / 10;
+      const v = Math.round(((s.players[i].belly * 100) / this.rules.bellyMax) * 10) / 10;
       if (v !== this.barW[i]) {
         this.barW[i] = v;
         this.bars[i].style.width = v + '%';
       }
     }
-    const hud = deriveHud(s, this.screen);
+    const hud = deriveHud(s, this.screen, this.rules);
     const key = hudKey(hud);
     if (key !== this.lastKey) {
       this.lastKey = key;
@@ -156,9 +177,14 @@ export class GameApp {
       this.cleanup.push(() => t.removeEventListener(type, fn, opts));
     };
     on(window, 'keydown', (e: KeyboardEvent) => {
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        if (this.live) this.interrupt();
+        return;
+      }
       if (!USED_KEYS.includes(e.code)) return;
+      if (!this.live) return; // let Space/Enter work on the buttons of the paused and match-over cards
       e.preventDefault();
-      if (this.live) this.hub.keyDown(e.code);
+      this.hub.keyDown(e.code);
     });
     on(window, 'keyup', (e: KeyboardEvent) => this.hub.keyUp(e.code));
     on(window, 'blur', () => this.interrupt());
@@ -170,18 +196,17 @@ export class GameApp {
     const at = (e: PointerEvent) => {
       const r = stage.getBoundingClientRect();
       const L = layout(r.width, r.height);
-      return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / L.K - L.top };
+      return (e.clientY - r.top) / L.K - L.top;
     };
+    const onButton = (e: Event) => (e.target as Element | null)?.closest?.('button, .overlay') != null;
     on(stage, 'pointerdown', (e: PointerEvent) => {
-      if (!this.live) return;
+      if (!this.live || onButton(e)) return;
       e.preventDefault();
       stage.setPointerCapture(e.pointerId);
-      const p = at(e);
-      const [a, b] = this.engine.state.players;
-      this.hub.pointerDown(e.pointerId, p.x, p.y, [a.y, b.y]);
+      this.hub.pointerDown(e.pointerId, at(e), this.engine.state.players[HUMAN].y);
     });
     on(stage, 'pointermove', (e: PointerEvent) => {
-      if (this.live) this.hub.pointerMove(e.pointerId, at(e).y);
+      if (this.live) this.hub.pointerMove(e.pointerId, at(e));
     });
     on(stage, 'pointerup', (e: PointerEvent) => this.hub.pointerUp(e.pointerId));
     on(stage, 'pointercancel', () => this.interrupt());
@@ -202,7 +227,7 @@ export class GameApp {
     this.screen = 'debug';
   }
 
-  /** Runs `n` ticks with scripted inputs, spending effects time as it goes, then redraws. */
+  /** Runs `n` ticks with scripted inputs (both seats), spending effects time as it goes, then redraws. */
   debugRun(n: number, inputs: (tick: number) => [Partial<PlayerInput>, Partial<PlayerInput>]): GameEvent[] {
     const all: GameEvent[] = [];
     for (let i = 0; i < n; i++) {
@@ -212,7 +237,7 @@ export class GameApp {
         { move: 0, targetY: null, hold: false, ...b },
       ]);
       this.afterTicks(ev);
-      this.fx.update(1 / RULES.tickRate);
+      this.fx.update(1 / this.rules.tickRate);
       all.push(...ev);
     }
     this.render(performance.now() / 1000);

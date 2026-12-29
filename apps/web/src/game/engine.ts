@@ -1,4 +1,4 @@
-import { RULES, createInitialState, step, type GameEvent, type GameState, type PlayerInput } from '@gursha/core';
+import { RULES, createInitialState, step, type GameEvent, type GameState, type PlayerInput, type Rules } from '@gursha/core';
 
 export const MAX_CATCH_UP_TICKS = 5;
 
@@ -11,14 +11,19 @@ export class Engine {
   state: GameState;
   prev: GameState;
   private acc = 0;
-  readonly tickMs = 1000 / RULES.tickRate;
+  get tickMs(): number {
+    return 1000 / this.rules.tickRate;
+  }
 
-  constructor(seed: number) {
-    this.state = this.prev = createInitialState(seed);
+  constructor(
+    seed: number,
+    readonly rules: Rules = RULES,
+  ) {
+    this.state = this.prev = createInitialState(seed, rules);
   }
 
   reset(seed: number): void {
-    this.state = this.prev = createInitialState(seed);
+    this.state = this.prev = createInitialState(seed, this.rules);
     this.acc = 0;
   }
 
@@ -33,7 +38,7 @@ export class Engine {
   }
 
   tick(inputs: [PlayerInput, PlayerInput]): GameEvent[] {
-    const r = step(this.state, inputs);
+    const r = step(this.state, inputs, this.rules);
     this.prev = this.state;
     this.state = r.state;
     return r.events;

@@ -18,7 +18,7 @@ h1{font:400 34px/1.05 "Lilita One",Nunito,sans-serif;margin:0;text-align:center}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
 footer{padding:10px 16px 14px;border-top:4px solid #2b1210;display:flex;justify-content:center;text-align:center}
 footer p{margin:0;max-width:64ch}
-.round{position:absolute;top:8px;left:50%;transform:translateX(-50%);font:400 20px "Lilita One",sans-serif;background:#2b1210cc;padding:2px 14px;border-radius:12px;pointer-events:none}
+.round{white-space:nowrap;font-size:16px!important;position:absolute;top:8px;left:50%;transform:translateX(-50%);font:400 20px "Lilita One",sans-serif;background:#2b1210cc;padding:2px 14px;border-radius:12px;pointer-events:none}
 .big{position:absolute;inset:0;display:grid;place-items:center;font:400 min(38vmin,220px) "Lilita One",sans-serif;color:#fff6df;-webkit-text-stroke:8px #2b1210;paint-order:stroke fill;pointer-events:none;animation:pop .9s ease-out both}
 @keyframes pop{0%{transform:scale(1.6);opacity:0}25%{transform:scale(1);opacity:1}100%{transform:scale(.9);opacity:.85}}
 .banner{position:absolute;left:0;right:0;top:20%;text-align:center;font:400 clamp(28px,7vw,52px)/1.1 "Lilita One",sans-serif;color:#fff6df;-webkit-text-stroke:6px #2b1210;paint-order:stroke fill;pointer-events:none}
@@ -27,3 +27,16 @@ footer p{margin:0;max-width:64ch}
 .card h2{font:400 30px/1.1 "Lilita One",sans-serif;margin:0}
 .card p{margin:0}.card .help{font-size:14px;opacity:.85}
 @media (prefers-reduced-motion:reduce){.big{animation:none}.bar i{transition:none}}
+.pausebtn{position:absolute;top:6px;right:8px;min-height:36px;padding:0 12px;font-size:14px;border-radius:10px;box-shadow:0 3px 0 #2b1210;opacity:.9}
+.card button.alt{background:#fff6df;border-color:#2b1210}
+.home{height:100%;display:grid;align-content:center;justify-items:center;gap:14px;padding:20px;text-align:center;background:#12766d;overflow:auto;touch-action:manipulation}
+.logo{font:400 clamp(44px,12vw,84px)/1 "Lilita One",sans-serif;margin:0;-webkit-text-stroke:6px #2b1210;paint-order:stroke fill}
+.tag{margin:0;font-size:18px}
+.play{font:400 clamp(34px,9vw,52px)/1 "Lilita One",sans-serif;min-height:84px;padding:10px 64px;border-radius:24px;border-width:4px;box-shadow:0 6px 0 #2b1210}
+.home fieldset{border:3px solid #2b1210;border-radius:14px;background:#0c4f4a;padding:8px 12px 10px;display:grid;gap:6px;justify-items:center;min-width:min(100%,360px)}
+.home legend{padding:0 8px;font-weight:900}
+.seg{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.seg button{min-height:44px;padding:6px 16px;font-size:16px;background:#fff6df;box-shadow:0 3px 0 #2b1210}
+.seg button.on{background:#ffc72e;outline:3px solid #fff;outline-offset:2px}
+.blurb{margin:0;font-size:14px;opacity:.9}
+.friend:disabled{opacity:.55;cursor:not-allowed}

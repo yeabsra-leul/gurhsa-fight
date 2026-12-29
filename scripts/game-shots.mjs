@@ -10,7 +10,8 @@ for (const [w, h] of sizes) {
   page.on('pageerror', (e) => console.log('pageerror:', e.message));
   await page.goto('http://localhost:5199/', { waitUntil: 'networkidle0' });
   await page.evaluate(() => document.fonts.ready);
-  await page.click('button'); // Start
+  if (process.env.HOME_SHOT) { await page.screenshot({ path: `${out}/home-${w}.png` }); }
+  await page.click('.play');
   await page.evaluate(() => window.__gf.debugFreeze());
   const run = (js) => page.evaluate(js);
   const snap = async (name) => {

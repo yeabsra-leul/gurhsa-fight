@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONFIG, RULES, createInitialState, deriveRules, step } from '../src';
+import { CONFIG, RULES, VARIANT_IDS, createInitialState, deriveRules, rulesForVariant, step } from '../src';
 import { HOLD, IDLE, armOut, of, playingState, run } from './helpers';
 
 const FULL = RULES.chargeFullTicks; // 96 ticks = size 1
@@ -12,14 +12,14 @@ describe('hit', () => {
     const thrown = run(charged.state, 1, () => [IDLE, IDLE]);
     const throwTick = thrown.state.tick;
     expect(of(thrown.events, 'throw')[0]).toMatchObject({ player: 0, size: 1 });
-    expect(thrown.state.players[0].arm).toBe('out');
+    expect(thrown.state.players[0].arm).toBe('windup'); // 0.2 s wind-up first
 
     // Same height (both at startY), so it must hit exactly outTicks(1) ticks after the throw.
     // The target starts charging late in the flight, so it has a charge when the food arrives.
-    const flight = run(thrown.state, RULES.outTicks(1), (i) => [IDLE, i >= 20 ? HOLD : IDLE]);
+    const flight = run(thrown.state, RULES.windupTicks + RULES.outTicks(1), (i) => [IDLE, i >= 20 ? HOLD : IDLE]);
     const hit = of(flight.events, 'hit');
     expect(hit).toHaveLength(1);
-    expect(hit[0].tick).toBe(throwTick + RULES.outTicks(1));
+    expect(hit[0].tick).toBe(throwTick + RULES.windupTicks + RULES.outTicks(1));
     expect(hit[0]).toMatchObject({ from: 0, to: 1, size: 1 });
     const t = flight.state.players[1];
     expect(t.belly).toBe(RULES.bellyBase + RULES.bellySize * 1);
@@ -32,7 +32,7 @@ describe('hit', () => {
   it('small gursha: belly gain scales with size (4 + 28 * size)', () => {
     const s = playingState();
     s.players[0].charge = RULES.minChargeTicks; // already at the minimum: throws on release
-    const r = run(s, 1 + RULES.outTicks(RULES.minChargeTicks / FULL));
+    const r = run(s, 1 + RULES.windupTicks + RULES.outTicks(RULES.minChargeTicks / FULL));
     const hit = of(r.events, 'hit')[0];
     expect(hit.size).toBeCloseTo(15 / 96);
     expect(r.state.players[1].belly).toBeCloseTo(4 + 28 * (15 / 96));
@@ -92,34 +92,44 @@ describe('minimum charge', () => {
     expect(r.state.players[0].arm).toBe('idle');
   });
 
-  it('balance: damage per full cycle rises from quick tap to half to full charge', () => {
-    const perTick = (charge: number) => {
-      const eff = Math.max(charge, RULES.minChargeTicks); // a tap is topped up to the minimum
-      const size = Math.min(1, Math.max(RULES.minSize, eff / FULL));
-      const belly = RULES.bellyBase + RULES.bellySize * size;
-      // A held charge is thrown on the release tick (one more tick); a tap throws as it reaches 15.
-      const cycle = (charge < RULES.minChargeTicks ? eff : charge + 1) + RULES.outTicks(size) + RULES.retractTicks;
-      return belly / cycle;
+  describe.each(VARIANT_IDS)('balance, variant %s: damage per full cycle rises from quick tap to half to full charge', (id) => {
+    const rules = rulesForVariant(id);
+    const full = rules.chargeFullTicks;
+    const sizeOf = (charge: number) => Math.min(1, Math.max(rules.minSize, Math.max(charge, rules.minChargeTicks) / full));
+    // ticks from first press to the arm being ready again; a held charge is thrown on the release tick
+    // (one more tick), a tap throws as it reaches the minimum
+    const cycleOf = (charge: number) => {
+      const eff = Math.max(charge, rules.minChargeTicks);
+      return (charge < rules.minChargeTicks ? eff : charge + 1) + rules.windupTicks + rules.outTicks(sizeOf(charge)) + rules.retractTicks;
     };
-    const tap = perTick(1);
-    const half = perTick(FULL / 2);
-    const full = perTick(FULL);
-    expect(tap).toBeLessThan(half);
-    expect(half).toBeLessThan(full);
+    const perTick = (charge: number) => (rules.bellyBase + rules.bellySize * sizeOf(charge)) / cycleOf(charge);
 
-    // And it is what the simulation really does, not just the formula.
-    const measure = (hold: number) => {
-      const s = playingState();
-      const throwAt = Math.max(hold, RULES.minChargeTicks);
-      const size = Math.min(1, Math.max(RULES.minSize, throwAt / FULL));
-      const total = (hold < RULES.minChargeTicks ? throwAt : hold + 1) + RULES.outTicks(size) + RULES.retractTicks;
-      const r = run(s, total, (i) => [i < hold ? HOLD : IDLE, IDLE]);
-      expect(r.state.players[0].arm).toBe('idle'); // cycle complete, ready again
-      return r.state.players[1].belly / total;
-    };
-    expect(measure(1)).toBeCloseTo(tap, 10);
-    expect(measure(FULL / 2)).toBeCloseTo(half, 10);
-    expect(measure(FULL)).toBeCloseTo(full, 10);
+    it('rises with charge (formula)', () => {
+      expect(perTick(1)).toBeLessThan(perTick(full / 2));
+      expect(perTick(full / 2)).toBeLessThan(perTick(full));
+    });
+
+    it('is what the simulation really does', () => {
+      const measure = (hold: number) => {
+        const s = playingState(1, rules);
+        const total = cycleOf(hold);
+        const r = run(s, total, (i) => [i < hold ? HOLD : IDLE, IDLE], rules);
+        expect(r.state.players[0].arm).toBe('idle'); // cycle complete, ready again
+        return r.state.players[1].belly / total;
+      };
+      expect(measure(1)).toBeCloseTo(perTick(1), 10);
+      expect(measure(full / 2)).toBeCloseTo(perTick(full / 2), 10);
+      expect(measure(full)).toBeCloseTo(perTick(full), 10);
+    });
+
+    it('a match is neither instant nor endless: full hits to fill a belly', () => {
+      const fullHit = rules.bellyBase + rules.bellySize;
+      const hits = Math.ceil(rules.bellyMax / fullHit);
+      expect(hits).toBeGreaterThanOrEqual(2);
+      expect(hits).toBeLessThanOrEqual(8);
+      // a full charge fits inside the overcharge limit
+      expect(rules.chargeFullTicks).toBeLessThan(rules.overchargeTicks);
+    });
   });
 });
 

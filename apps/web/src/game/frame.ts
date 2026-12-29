@@ -1,4 +1,4 @@
-import type { GameState } from '@gursha/core';
+import type { GameState, Rules } from '@gursha/core';
 import { drawScene, viewOf } from '../art/port';
 import type { Effects } from './fx';
 import { blend } from './interp';
@@ -18,6 +18,7 @@ export function drawFrame(
   fx: Effects,
   time: number,
   reducedMotion: boolean,
+  rules: Rules,
 ): void {
   const L = layout(cssW, cssH);
   const k = armExponent(L.W);
@@ -25,5 +26,5 @@ export function drawFrame(
   const q = reducedMotion ? 0 : fx.shake;
   const [a, b] = blend(prev, cur, alpha);
   c.setTransform(L.K * d, 0, 0, L.K * d, (Math.random() * 2 - 1) * q * d, (L.top * L.K + (Math.random() * 2 - 1) * q) * d);
-  drawScene(c, [viewOf(a, 0, fx.bubble(0), k), viewOf(b, 1, fx.bubble(1), k)], { W: L.W, top: L.top, time, bits: fx.bits });
+  drawScene(c, [viewOf(a, 0, fx.bubble(0), k, rules), viewOf(b, 1, fx.bubble(1), k, rules)], { W: L.W, top: L.top, time, bits: fx.bits });
 }

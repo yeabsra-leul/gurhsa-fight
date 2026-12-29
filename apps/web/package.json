@@ -12,7 +12,8 @@
   "dependencies": {
     "@gursha/core": "*",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "@gursha/ai": "*"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",

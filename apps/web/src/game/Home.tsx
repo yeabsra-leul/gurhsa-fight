@@ -1,0 +1,47 @@
+import type { Level } from '@gursha/ai';
+import type { VariantId } from '@gursha/core';
+import './game.css';
+import { LEVELS, LEVEL_INFO, VARIANT_IDS, VARIANT_INFO, type Prefs } from './prefs';
+
+interface Props {
+  prefs: Prefs;
+  onChange(p: Prefs): void;
+  onPlay(): void;
+}
+
+export function Home({ prefs, onChange, onPlay }: Props) {
+  return (
+    <div className="home">
+      <h1 className="logo">Gursha Fight</h1>
+      <p className="tag">Feed the other person before they feed you.</p>
+      <button className="play" onClick={onPlay} autoFocus>
+        Play
+      </button>
+      <fieldset>
+        <legend>Computer</legend>
+        <div className="seg" role="radiogroup" aria-label="Difficulty">
+          {LEVELS.map((l: Level) => (
+            <button key={l} role="radio" aria-checked={prefs.difficulty === l} className={prefs.difficulty === l ? 'on' : ''} onClick={() => onChange({ ...prefs, difficulty: l })}>
+              {LEVEL_INFO[l]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Game</legend>
+        <div className="seg" role="radiogroup" aria-label="Variant">
+          {VARIANT_IDS.map((v: VariantId) => (
+            <button key={v} role="radio" aria-checked={prefs.variant === v} className={prefs.variant === v ? 'on' : ''} onClick={() => onChange({ ...prefs, variant: v })}>
+              {VARIANT_INFO[v].name}
+            </button>
+          ))}
+        </div>
+        <p className="blurb">{VARIANT_INFO[prefs.variant].blurb}</p>
+      </fieldset>
+      <button className="alt friend" disabled title="Coming next">
+        Challenge a friend
+      </button>
+      <p className="blurb">Friend challenge: coming next.</p>
+    </div>
+  );
+}

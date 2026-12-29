@@ -5,7 +5,7 @@
  *  - P[i] is a PlayerView built from the core's PlayerState by viewOf() (1 core y unit = 1 logical px);
  *  - no screen shake, crumbs or DOM bars (those belong to the prototype's game loop, not to the art).
  */
-import type { PlayerState } from '@gursha/core';
+import { RULES, type PlayerState, type Rules } from '@gursha/core';
 
 export interface PlayerView {
   s: 1 | -1; // direction faced
@@ -23,18 +23,30 @@ export interface PlayerView {
 
 const TPS = 60;
 
+/**
+ * Charge in ticks -> the prototype's "seconds charged" that its drawing code expects (full gursha at 1.6 s,
+ * spill wobble from 1.7 s, spill at 2.3 s). Piecewise linear, so a variant with a different full or
+ * overcharge time (grandma) still draws the gursha at the size it will be thrown at. Identical to
+ * charge / 60 for the classic rules.
+ */
+export function artSeconds(charge: number, r: Rules): number {
+  const f = r.chargeFullTicks;
+  if (charge <= f) return (charge / f) * 1.6;
+  return 1.6 + ((charge - f) / Math.max(1, r.overchargeTicks - f)) * 0.7;
+}
+
 /** Core state -> what the prototype's drawing code reads. windup and out both draw as "out". */
-export function viewOf(p: PlayerState, i: 0 | 1, say = '', k = 1): PlayerView {
+export function viewOf(p: PlayerState, i: 0 | 1, say = '', k = 1, rules: Rules = RULES): PlayerView {
   const flying = p.arm === 'out' || p.arm === 'windup';
   return {
     s: i ? -1 : 1,
     y: p.y,
-    ch: p.arm === 'idle' ? p.charge / TPS : 0,
+    ch: p.arm === 'idle' ? artSeconds(p.charge, rules) : 0,
     arm: flying ? 'out' : p.arm === 'back' ? 'back' : '',
     // drawn at travel^k (k from the layout, see game/layout.ts); travel 1 is still exactly the mouth
     e: flying || p.arm === 'back' ? Math.pow(p.travel, k) : 0,
     sz: p.size,
-    belly: p.belly,
+    belly: (p.belly * 100) / rules.bellyMax, // the art's belly runs 0..100 whatever the variant
     chew: p.chew / TPS,
     mess: p.mess / TPS,
     say,
