@@ -24,14 +24,15 @@ export interface PlayerView {
 const TPS = 60;
 
 /** Core state -> what the prototype's drawing code reads. windup and out both draw as "out". */
-export function viewOf(p: PlayerState, i: 0 | 1, say = ''): PlayerView {
+export function viewOf(p: PlayerState, i: 0 | 1, say = '', k = 1): PlayerView {
   const flying = p.arm === 'out' || p.arm === 'windup';
   return {
     s: i ? -1 : 1,
     y: p.y,
     ch: p.arm === 'idle' ? p.charge / TPS : 0,
     arm: flying ? 'out' : p.arm === 'back' ? 'back' : '',
-    e: flying || p.arm === 'back' ? p.travel : 0,
+    // drawn at travel^k (k from the layout, see game/layout.ts); travel 1 is still exactly the mouth
+    e: flying || p.arm === 'back' ? Math.pow(p.travel, k) : 0,
     sz: p.size,
     belly: p.belly,
     chew: p.chew / TPS,
@@ -51,13 +52,17 @@ let top = 0;
 let time = 0;
 let P: [PlayerView, PlayerView];
 
-const px = (i: number) => W / 2 + (i ? 1 : -1) * Math.min(W * 0.34, 350);
-const hand = (i: number) => {
-  const p = P[i];
-  const a = px(i) + p.s * 84;
-  const b = px(1 - i) - p.s * (42 + 24 + 17 * p.sz);
-  return a + (b - a) * p.e;
+/** Where player i sits, and where their hand is at arm extension e: shared with the game's layout maths. */
+export const playerX = (W: number, i: number) => W / 2 + (i ? 1 : -1) * Math.min(W * 0.34, 350);
+export const foodRadius = (sz: number) => 20 + 17 * sz;
+export const handXAt = (W: number, i: number, e: number, sz: number) => {
+  const s = i ? -1 : 1;
+  const a = playerX(W, i) + s * 84;
+  const b = playerX(W, 1 - i) - s * (42 + 24 + 17 * sz);
+  return a + (b - a) * e;
 };
+const px = (i: number) => playerX(W, i);
+const hand = (i: number) => handXAt(W, i, P[i]!.e, P[i]!.sz);
 
 const ell = (x: number, y: number, a: number, b: number, f: string, st = 5) => {
   c.beginPath();
@@ -562,6 +567,15 @@ export interface SceneOpts {
   top?: number;
   /** Seconds, for the chew and wobble animation. */
   time: number;
+  /** Crumbs, drawn over the arms (the prototype's particles). */
+  bits?: Bit[];
+}
+
+export interface Bit {
+  x: number;
+  y: number;
+  r: number;
+  k: string;
 }
 
 /** Draws the whole scene. The caller sets the transform (scale for DPR / fit); this uses logical units. */
@@ -577,6 +591,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, views: [PlayerView, Pla
   mesob();
   arm(0);
   arm(1);
+  for (const b of o.bits ?? []) ell(b.x, b.y, b.r, b.r * 0.8, b.k, 2);
   bubble(0);
   bubble(1);
 }
