@@ -1,7 +1,8 @@
 import {
-  INK, LINE, PAL, clamp, ellipsePath, inkStroke, jagged, lerp, seeded, shape, shaded, smoothClosed, smoothOpen, smoothstep,
+  LINE, PAL, clamp, ellipsePath, inkStroke, jagged, lerp, seeded, shape, shaded, smoothClosed, smoothOpen, smoothstep,
   type Ctx, type Pt,
 } from './draw';
+import { drawSimple, tearGap } from './gursha-simple';
 import { gurshaDims } from './metrics';
 import type { GurshaAnchors, GurshaPart, GurshaProps } from './parts';
 
@@ -234,25 +235,9 @@ function drawSpill(c: Ctx, L: number, H: number, e: number, time: number): void 
   c.fill();
 }
 
-/** Cracks across the top seam when the food is about to fall apart. */
+/** The top seam splits open and the filling shows through: a real gap, not scratches. */
 function drawTear(c: Ctx, L: number, H: number, tear: number): void {
-  if (tear <= 0.02) return;
-  c.save();
-  c.strokeStyle = INK;
-  c.lineWidth = LINE * 0.6;
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  const crack = (x: number, y: number, dx: number, dy: number, n: number) => {
-    c.beginPath();
-    c.moveTo(x, y);
-    for (let i = 1; i <= n; i++) c.lineTo(x + dx * i + (i % 2 ? 3 : -3), y + dy * i + (i % 2 ? -2 : 2));
-    c.stroke();
-  };
-  const n = Math.ceil(tear * 3);
-  crack(0.18 * L, -0.45 * H, -0.08 * L, 0.1 * H, n + 1);
-  if (tear > 0.4) crack(-0.15 * L, -0.5 * H, 0.05 * L, 0.12 * H, n);
-  if (tear > 0.7) crack(0.3 * L, 0.42 * H, -0.06 * L, -0.1 * H, n);
-  c.restore();
+  tearGap(c, -0.2 * L, 0.28 * L, -0.5 * H, H, tear);
 }
 
 function drawBody(c: Ctx, L: number, H: number, e: number, p: GurshaProps, px: number): void {
@@ -395,7 +380,11 @@ function fallingApart(c: Ctx, p: GurshaProps, px: number): void {
 export const gursha: GurshaPart = {
   draw(c, p) {
     const px = Math.max(0.2, Math.abs(c.getTransform().a)); // device pixels per logical unit, for tiny details
+    const css = px / ((typeof devicePixelRatio === 'number' && devicePixelRatio) || 1);
+    const { L } = dims(p.size);
+    const simple = p.lod === 'simple' || (p.lod !== 'detailed' && L * css < 110);
     if (p.collapse > 0.001) fallingApart(c, p, px);
+    else if (simple) drawSimple(c, p, p.variant ?? 0, css);
     else wholeGursha(c, p, px);
   },
   anchors(p): GurshaAnchors {

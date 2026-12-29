@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react';
 import { light, pt, type Ctx } from './draw';
 import { FACES, HEAD } from './face';
-import { PARTS, drawPlayer } from './registry';
+import { HAND_SCALE, PARTS, drawPlayer } from './registry';
+import { IDS as SCENE_IDS, K, MOUTH_RANGE, SCENE, crouchForY, drawDuel, mouthRelY, toleranceCore, visualOverlap } from './scene';
+import { VARIANT_NAMES } from './gursha-simple';
+import { RULES } from '@gursha/core';
 import { PHONE_K, Sprite } from './Sprite';
 import type { CharacterProps, FaceName, GurshaProps, HandPoseName } from './parts';
 
 const G = (size: number, o: Partial<GurshaProps> = {}, time = 0): GurshaProps => ({ size, time, wobble: 0, tear: 0, collapse: 0, ...o });
-const IDS = ['selam', 'dawit'] as const;
+const IDS = SCENE_IDS;
 const LARGE = 2;
 
 function Item(p: { label: string; w: number; h: number; ox: number; oy: number; draw: (c: Ctx, t: number) => void; large?: number; bg?: string }) {
@@ -57,6 +60,87 @@ export function ArtSheet() {
         Each item is shown large (2x) and at phone size: the scale used in the real 360px-wide layout ({PHONE_K.toFixed(3)}x of the 520-unit-wide logical scene), drawn
         sharply for this screen&rsquo;s pixel ratio.
       </p>
+
+      <div id="review-gursha">
+      <Section
+        id="gursha-options"
+        title="Gursha at phone size: three designs to choose from"
+        note="Simplified on purpose (not the detailed one shrunk): about 1.5:1, light grey injera with a few dot eyes and 2-3 folds, glossy red wot over about a third of the shape at the front, a floppy torn flap that breaks the outline. Each shown in Selam's hand (pinch) at small, medium and large. Left = 2x, below = real phone size."
+      >
+        {([0, 1, 2] as const).flatMap((v) =>
+          [0.15, 0.55, 1].map((s) => (
+            <Item
+              key={v + '-' + s}
+              label={`${VARIANT_NAMES[v]} · ${s === 0.15 ? 'small' : s === 1 ? 'large' : 'medium'}`}
+              w={150}
+              h={125}
+              ox={22}
+              oy={88}
+              large={2}
+              draw={(c, t) => {
+                const hp = { pose: { pinch: 1 }, size: s, time: t };
+                const hand = PARTS.hands.selam;
+                const ha = hand.anchors(hp);
+                const food = G(s, { variant: v, lod: 'simple' }, t);
+                const ga = PARTS.gursha.anchors(food);
+                c.save();
+                c.scale(HAND_SCALE, HAND_SCALE);
+                hand.drawBack(c, hp);
+                c.restore();
+                c.save();
+                c.translate(ha.hold.x * HAND_SCALE - ga.grip.x, ha.hold.y * HAND_SCALE - ga.grip.y);
+                PARTS.gursha.draw(c, food);
+                c.restore();
+                c.save();
+                c.scale(HAND_SCALE, HAND_SCALE);
+                hand.drawFront(c, hp);
+                c.restore();
+              }}
+            />
+          )),
+        )}
+      </Section>
+      <Section id="gursha-tear" title="Tearing opens a real gap" note="Chosen design shown with tear 0, 0.4, 0.7, 1 (the seam splits and the wot shows through), at phone size and large.">
+        {([0, 1, 2] as const).flatMap((v) =>
+          [0, 0.45, 1].map((k) => (
+            <Item key={v + '-' + k} label={`${VARIANT_NAMES[v]} · tear ${k}`} w={130} h={100} ox={65} oy={50} large={2} draw={(c, t) => PARTS.gursha.draw(c, G(1, { variant: v, lod: 'simple', tear: k, wobble: k * 0.8 }, t))} />
+          )),
+        )}
+      </Section>
+      </div>
+
+      <Section
+        id="hit-vs-miss"
+        title="Hit vs miss: what you see matches the rules"
+        note={`Arm fully extended. The mouths move linearly with the rules' mouth height (${MOUTH_RANGE.travel.toFixed(0)} px of travel for ${RULES.maxY - RULES.minY} core units = ${K.toFixed(2)} px per unit). A hit needs |dy| < ${RULES.hitBaseTolerance} + ${RULES.hitSizeTolerance} x size. Three cases per size: 9 core units INSIDE (food touches the mouth), 10 units OUTSIDE (a near miss: it brushes the face, which the rules call a messy face, but not the mouth), and a FAR miss (clear of the whole face).`}
+      >
+        {([0, 1] as const).flatMap((thrower) =>
+          [15 / 96, 1].flatMap((size) =>
+            ([
+              ['HIT: 9 units inside', toleranceCore(size) - 9],
+              ['MISS: 10 units outside', toleranceCore(size) + 10],
+              ['MISS: far (100 units)', 100],
+            ] as [string, number][]).map(([what, dy]) => {
+              const sign = thrower === 0 ? -1 : 1;
+              const ys: [number, number] = [275, 275];
+              ys[thrower] = 275 + sign * dy;
+              const ov = visualOverlap(size, dy);
+              return (
+                <Item
+                  key={`${thrower}-${size}-${what}`}
+                  label={`${PARTS.characters[IDS[thrower]].name} feeds ${PARTS.characters[IDS[1 - thrower]].name} · ${size < 0.5 ? 'small' : 'full'} · ${what} (dy ${dy.toFixed(0)}, tolerance ${toleranceCore(size).toFixed(0)}) · food/mouth overlap ${ov >= 0 ? '+' : ''}${ov.toFixed(0)} px`}
+                  w={SCENE.w}
+                  h={SCENE.h}
+                  ox={0}
+                  oy={0}
+                  large={1}
+                  draw={(c, t) => drawDuel(c, { y: ys, thrower, size, faces: thrower === 0 ? ['focused', 'wide'] : ['wide', 'focused'], time: t })}
+                />
+              );
+            }),
+          ),
+        )}
+      </Section>
 
       <Section id="gursha-sizes" title="Gursha: three sizes" note="Injera wrapped around wot: gathered at the back, many small eyes, folds, a torn floppy edge, glossy red wot with kik and gomen at the open front.">
         {sizes.map(([l, s]) => (
@@ -157,18 +241,37 @@ export function ArtSheet() {
         )}
       </Section>
 
-      <Section id="characters" title="Characters: seated on stools, leaning from the waist" note="crouch 0 = stretched tall (mouth high), 0.5, 1 = folded forward (mouth low). The head never slides: the spine pivots at the hip. Selam faces right with her right arm nearest us; Dawit faces left, his right arm coming from his far shoulder behind his chest.">
+      <div id="review-characters">
+      <Section
+        id="characters"
+        title="Characters: the mouth travels 150+ px, from the waist"
+        note={`Core heights ${RULES.minY}, 275, ${RULES.maxY} (left to right). The spine pivots at the hip, stretches when sitting up and folds when crouching; the head never slides. White lines mark the mouth at minY and maxY: ${MOUTH_RANGE.travel.toFixed(0)} px apart. Selam faces right with her right arm nearest us; Dawit faces left, his right arm coming from his far shoulder behind his chest.`}
+      >
         {IDS.flatMap((id) =>
-          [0, 0.5, 1].map((k) => (
+          [RULES.minY, 275, RULES.maxY].map((y) => (
             <Item
-              key={id + k}
-              label={`${PARTS.characters[id].name}, crouch ${k}`}
-              w={330}
-              h={330}
-              ox={PARTS.characters[id].facing > 0 ? 100 : 230}
-              oy={228}
+              key={id + y}
+              label={`${PARTS.characters[id].name}, mouth height ${y}`}
+              w={300}
+              h={360}
+              ox={PARTS.characters[id].facing > 0 ? 100 : 200}
+              oy={250}
               large={1.2}
-              draw={player(id, cp({ crouch: k, face: k === 1 ? 'focused' : 'idle' }), false, 'rest', 0.5)}
+              draw={(c, t) => {
+                c.save();
+                c.strokeStyle = 'rgba(255,255,255,0.55)';
+                c.lineWidth = 1.2;
+                c.setLineDash([5, 4]);
+                for (const yy of [RULES.minY, RULES.maxY]) {
+                  c.beginPath();
+                  c.moveTo(-100, mouthRelY(yy));
+                  c.lineTo(250, mouthRelY(yy));
+                  c.stroke();
+                }
+                c.setLineDash([]);
+                c.restore();
+                player(id, cp({ crouch: crouchForY(id, y), face: y === RULES.maxY ? 'focused' : 'idle' }), false, 'rest', 0.5)(c, t);
+              }}
             />
           )),
         )}
@@ -199,6 +302,9 @@ export function ArtSheet() {
         ])}
       </Section>
 
+      </div>
+
+      <div id="review-faces">
       {IDS.map((id) => (
         <Section key={id} id={`faces-${id}`} title={`Faces: ${PARTS.characters[id].name} (8)`}>
           {FACES.map((f: FaceName) => (
@@ -228,6 +334,8 @@ export function ArtSheet() {
           ))}
         </Section>
       ))}
+
+      </div>
 
       <Section id="belly" title="Belly: five visible stages" note="Stage thresholds at belly 0, 20, 45, 70, 92. Top Selam, bottom Dawit. Faces: idle, focused, chewing, stuffed, stuffed.">
         {IDS.flatMap((id) =>

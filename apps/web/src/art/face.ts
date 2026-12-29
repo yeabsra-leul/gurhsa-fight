@@ -6,8 +6,12 @@ import type { FaceName } from './parts';
  * the head is about 70 units tall. Three-quarter view: a near eye, a smaller far eye, a nose in profile.
  */
 export const HEAD = { rx: 34, ry: 37 };
-/** Where the mouth is, in head space. Food is aimed here. */
-export const MOUTH: Pt = { x: 27, y: 19 };
+/** Eyes and mouth are drawn bigger than life so they read at phone size. */
+export const FEATURE_SCALE = 1.3;
+const FEATURE_PIVOT = { x: 18, y: 6 };
+/** Where the open mouth is, in head space (after FEATURE_SCALE). Food is aimed here; its half-height is MOUTH_HALF. */
+export const MOUTH: Pt = { x: 18 + (28 - 18) * FEATURE_SCALE, y: 6 + (21 - 6) * FEATURE_SCALE };
+export const MOUTH_HALF = 11;
 
 export interface FaceStyle {
   skin: string;
@@ -125,13 +129,13 @@ function sparkle(c: Ctx, x: number, y: number, r: number): void {
 }
 
 function teethMouth(c: Ctx, cx: number, cy: number, rx: number, ry: number, tongue = true): void {
-  shape(c, () => ellipsePath(c, cx, cy, rx, ry, 0.15), '#5a100e', LINE * 0.9);
+  shape(c, () => ellipsePath(c, cx, cy, rx, ry, 0.15), '#2a0d0b', LINE * 0.9);
   c.save();
   c.beginPath();
   ellipsePath(c, cx, cy, rx, ry, 0.15);
   c.clip();
   if (tongue) {
-    c.fillStyle = '#f0785f';
+    c.fillStyle = '#ff8fa0';
     c.beginPath();
     ellipsePath(c, cx + rx * 0.1, cy + ry * 0.7, rx * 0.8, ry * 0.5);
     c.fill();
@@ -163,6 +167,15 @@ export interface FaceOpts {
 
 /** Eyes, brows, mouth and extras for one of the eight expressions. */
 export function drawFeatures(c: Ctx, o: FaceOpts): void {
+  c.save();
+  c.translate(FEATURE_PIVOT.x, FEATURE_PIVOT.y);
+  c.scale(FEATURE_SCALE, FEATURE_SCALE);
+  c.translate(-FEATURE_PIVOT.x, -FEATURE_PIVOT.y);
+  drawFeaturesRaw(c, o);
+  c.restore();
+}
+
+function drawFeaturesRaw(c: Ctx, o: FaceOpts): void {
   const { face, time } = o;
   const look = o.look ?? 0.5;
   const ex1 = 8; // near eye
@@ -173,7 +186,10 @@ export function drawFeatures(c: Ctx, o: FaceOpts): void {
 
   // blush for the soft faces; full cheeks bulge out for chewing and stuffed
   if (face === 'chewing') cheek(c, o.style, 17, 19, 17, 14);
-  else if (face === 'stuffed') cheek(c, o.style, 15, 21, 15, 12);
+  else if (face === 'stuffed') {
+    cheek(c, o.style, 17, 20, 17, 14);
+    cheek(c, o.style, 33, 16, 8, 8); // the far cheek bulges at the front edge too
+  }
   else if (face === 'victorious') {
     c.fillStyle = 'rgba(232,69,44,0.35)';
     c.beginPath();
@@ -241,7 +257,7 @@ export function drawFeatures(c: Ctx, o: FaceOpts): void {
       eye(c, ex2, ey, 4.8, 7.6, look + 0.3);
       brow(c, ex1, ey - 14, 7, 2.2);
       brow(c, ex2, ey - 14, 5.5, 2.4);
-      teethMouth(c, mx + 1, my + 2, 10, 14);
+      teethMouth(c, mx + 1, my + 2, 10, 8.6);
       break;
 
     case 'chewing': {
@@ -330,40 +346,40 @@ export function drawFeatures(c: Ctx, o: FaceOpts): void {
       break;
 
     case 'stuffed':
-      // completely stuffed: heavy lids, round cheeks, a small groan, a bead of sweat
-      eye(c, ex1, ey + 2, 6.2, 6.4, -0.1);
-      eye(c, ex2, ey + 2, 4.6, 6.2, -0.1);
-      // heavy lids over the top half of each eye
-      c.fillStyle = o.style.skin;
-      for (const [x, rx] of [[ex1, 6.6], [ex2, 5]] as const) {
+      // completely stuffed: cheeks puffed (drawn above), eyes heavy-lidded and rolled up, worried brows,
+      // a small pouted "phew", a bead of sweat and a puff of air. Nothing like chewing's closed happy eyes.
+      eye(c, ex1, ey + 1, 6.2, 7, 0.1);
+      eye(c, ex2, ey + 1, 4.6, 6.8, 0.1);
+      c.fillStyle = INK;
+      for (const x of [ex1 + 1.5, ex2 + 1.2]) {
         c.beginPath();
-        c.moveTo(x - rx - 0.6, ey + 2);
-        c.lineTo(x - rx - 0.6, ey - 6);
-        c.lineTo(x + rx + 0.6, ey - 6);
-        c.lineTo(x + rx + 0.6, ey + 2);
+        ellipsePath(c, x, ey - 1, 2.2, 2.4);
+        c.fill();
+      }
+      c.fillStyle = o.style.skin;
+      for (const [x, rx] of [[ex1, 6.7], [ex2, 5.1]] as const) {
+        c.beginPath();
+        c.moveTo(x - rx - 0.6, ey + 1.5);
+        c.lineTo(x - rx - 0.6, ey - 9);
+        c.lineTo(x + rx + 0.6, ey - 9);
+        c.lineTo(x + rx + 0.6, ey - 1.5);
         c.closePath();
         c.fill();
         c.beginPath();
-        c.moveTo(x - rx - 0.8, ey + 2);
-        c.lineTo(x + rx + 0.8, ey + 2);
+        c.moveTo(x - rx - 0.8, ey + 0.5);
+        c.lineTo(x + rx + 0.8, ey - 2);
         c.lineWidth = LINE * 0.8;
         c.strokeStyle = INK;
+        c.lineCap = 'round';
         c.stroke();
       }
-      brow(c, ex1, ey - 12, 7, 2.6, 4);
-      brow(c, ex2, ey - 12, 5.5, 2.2, 4);
-      // a little burp puff
-      for (const [dx, dy, r] of [[18, -2 - Math.sin(time * 4) * 2, 4.2], [26, -9 - Math.sin(time * 4 + 1) * 2, 3]] as const) {
+      brow(c, ex1, ey - 13, 7, 3, 4);
+      brow(c, ex2, ey - 13, 5.5, 2.6, 4);
+      // pouted "phew"
+      shape(c, () => ellipsePath(c, mx + 4, my + 2, 4.4, 5.4), '#7a2a22', LINE * 0.8);
+      for (const [dx, dy, r] of [[16, -1 - Math.sin(time * 4) * 2, 4], [24, -8 - Math.sin(time * 4 + 1) * 2, 2.8]] as const) {
         shape(c, () => ellipsePath(c, mx + dx, my + dy, r, r), '#fffdf5', LINE * 0.6);
       }
-      c.beginPath();
-      c.moveTo(mx - 7, my + 2);
-      c.bezierCurveTo(mx - 3, my - 3, mx, my + 6, mx + 4, my + 1);
-      c.bezierCurveTo(mx + 6, my - 2, mx + 8, my + 3, mx + 10, my);
-      c.lineWidth = LINE * 0.9;
-      c.strokeStyle = INK;
-      c.lineCap = 'round';
-      c.stroke();
       sweat(c, -26, -20, 1.4);
       break;
   }

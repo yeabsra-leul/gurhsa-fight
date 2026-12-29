@@ -18,6 +18,10 @@ export interface GurshaProps {
   tear: number;
   /** 0..1, falling apart: injera opens, filling drops. 0 = whole. */
   collapse: number;
+  /** Phone-size design (0 bun, 1 cone, 2 purse). Default 0. */
+  variant?: 0 | 1 | 2;
+  /** 'auto' picks the simplified drawing when it would be drawn small on screen. */
+  lod?: 'auto' | 'detailed' | 'simple';
 }
 export interface GurshaAnchors {
   /** Point on the gursha the fingertips hold (back-lower). */

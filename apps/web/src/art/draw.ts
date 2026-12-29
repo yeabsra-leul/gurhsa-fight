@@ -15,9 +15,10 @@ export const PAL = {
   tealDark: '#0f675f',
   brick: '#b5382b',
   // food
-  injera: '#c9b08c',
-  injeraShade: '#a38d6c',
-  injeraEye: '#7f6a4f',
+  // injera: soft, thin, GREY-tan, lighter than either skin tone
+  injera: '#d3cbb9',
+  injeraShade: '#a7a08d',
+  injeraEye: '#7c7463',
   wot: '#a82219',
   wotShade: '#76150f',
   wotGloss: '#f6826b',

@@ -1,6 +1,6 @@
 import { makeArm, type ArmStyle } from './arm';
 import { INK, LINE, PAL, clamp, ellipsePath, inkStroke, lerp, pt, shape, shaded, smoothClosed, smoothOpen, type Ctx, type Pt } from './draw';
-import { drawFeatures, drawHeadBase, type FaceStyle } from './face';
+import { MOUTH, drawFeatures, drawHeadBase, type FaceStyle } from './face';
 import type { CharacterAnchors, CharacterPart, CharacterProps } from './parts';
 import { FLOOR_Y, bellyBulge, posture, stoolPath, type Posture, type RigDims } from './rig';
 
@@ -41,7 +41,9 @@ interface TorsoWidths {
   frontWa: number;
 }
 
-function torso(po: Posture, w: TorsoWidths, bulge: number): { outline: Pt[]; front: Pt[] } {
+function torso(po: Posture, w0: TorsoWidths, bulge: number): { outline: Pt[]; front: Pt[] } {
+  const k = po.wScale;
+  const w: TorsoWidths = { backSh: w0.backSh * k, frontSh: w0.frontSh * k, backCh: w0.backCh * k, frontCh: w0.frontCh * k, backWa: w0.backWa * k, frontWa: w0.frontWa * k };
   const S = po.S;
   const at = po.at;
   const F3 = at(0.92 * S, w.frontSh);
@@ -82,8 +84,8 @@ function withHead(c: Ctx, po: Posture, fn: () => void): void {
 }
 
 function mouthAnchor(po: Posture): Pt {
-  const mx = 27;
-  const my = 19;
+  const mx = MOUTH.x;
+  const my = MOUTH.y;
   const ca = Math.cos(po.headAngle);
   const sa = Math.sin(po.headAngle);
   return pt(po.headC.x + mx * ca - my * sa, po.headC.y + mx * sa + my * ca);
@@ -313,7 +315,7 @@ export const selam: CharacterPart = {
   arm: SELAM_ARM,
   anchors(p): CharacterAnchors {
     const po = posture(p.crouch, SELAM_DIMS);
-    return { shoulder: po.at(po.S * 0.9, 5), mouth: mouthAnchor(po), head: po.headC, restWrist: pt(84 + 18 * p.crouch, -32 + 26 * p.crouch) };
+    return { shoulder: po.at(po.S * 0.9, 5), mouth: mouthAnchor(po), head: po.headC, restWrist: po.at(po.S * 0.44, SELAM_W.frontWa * po.wScale + bellyBulge(p.belly) * 1.6 + 7) };
   },
   drawBehind(c) {
     drawStool(c);
@@ -525,6 +527,11 @@ function drawDawitHead(c: Ctx, po: Posture, p: CharacterProps): void {
   withHead(c, po, () => {
     drawHeadBase(c, DAWIT_FACE, p.face);
     dawitBeard(c, p.face);
+    // a patch of bare skin round the mouth so it stands out of the beard, even tiny
+    c.fillStyle = DAWIT_SKIN;
+    c.beginPath();
+    ellipsePath(c, MOUTH.x + 1, MOUTH.y - 1, 15, 13);
+    c.fill();
     drawFeatures(c, { face: p.face, style: DAWIT_FACE, time: p.time });
     dawitHair(c);
   });

@@ -74,7 +74,6 @@ describe('fairness', () => {
 
   const MIRROR_SCRIPTS = [1, 2, 3, 4, 5, 6];
   const MIRROR_TICKS = 14000;
-  const totals = { throw: 0, hit: 0, miss: 0, messy: 0, clash: 0, overcharge: 0, roundWon: 0, roundReplay: 0, matchOver: 0 };
 
   it.each(MIRROR_SCRIPTS)('swapping the players swaps the result exactly (script %i)', (n) => {
     const inputs = scriptedInputs(n * 101, MIRROR_TICKS);
@@ -89,11 +88,16 @@ describe('fairness', () => {
     expect(b.state.phase).toBe(a.state.phase);
     // Events must mirror too (same types, same order).
     expect(b.events.map((e) => e.type)).toEqual(a.events.map((e) => e.type));
-    for (const [k, v] of Object.entries(coverage(a.events))) totals[k as keyof typeof totals] += v;
   });
 
   it('the mirror scripts really exercised hits, misses, clashes, overcharges and a finished match', () => {
-    // Runs after the it.each above (same file, sequential), reading what they counted.
+    // Runs the same scripts itself, so it passes on its own (e.g. with -t) as well as in the full file.
+    const totals = { throw: 0, hit: 0, miss: 0, messy: 0, clash: 0, overcharge: 0, roundWon: 0, roundReplay: 0, matchOver: 0 };
+    for (const n of MIRROR_SCRIPTS) {
+      for (const [k, v] of Object.entries(coverage(play(9, scriptedInputs(n * 101, MIRROR_TICKS)).events))) {
+        totals[k as keyof typeof totals] += v;
+      }
+    }
     expect(totals.hit).toBeGreaterThan(30);
     expect(totals.miss).toBeGreaterThan(5);
     expect(totals.messy).toBeGreaterThan(5);
