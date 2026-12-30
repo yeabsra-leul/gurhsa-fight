@@ -10,10 +10,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@gursha/ai": "*",
     "@gursha/core": "*",
+    "@gursha/protocol": "*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "@gursha/ai": "*"
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@types/react": "^18.3.0",

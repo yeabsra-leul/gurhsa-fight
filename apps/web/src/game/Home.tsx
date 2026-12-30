@@ -7,9 +7,10 @@ interface Props {
   prefs: Prefs;
   onChange(p: Prefs): void;
   onPlay(): void;
+  onFriend(): void;
 }
 
-export function Home({ prefs, onChange, onPlay }: Props) {
+export function Home({ prefs, onChange, onPlay, onFriend }: Props) {
   return (
     <div className="home">
       <h1 className="logo">Gursha Fight</h1>
@@ -38,10 +39,10 @@ export function Home({ prefs, onChange, onPlay }: Props) {
         </div>
         <p className="blurb">{VARIANT_INFO[prefs.variant].blurb}</p>
       </fieldset>
-      <button className="alt friend" disabled title="Coming next">
+      <button className="friend" onClick={onFriend}>
         Challenge a friend
       </button>
-      <p className="blurb">Friend challenge: coming next.</p>
+      <p className="blurb">You send a link, they play you: {VARIANT_INFO[prefs.variant].name}.</p>
     </div>
   );
 }

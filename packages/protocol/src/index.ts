@@ -1,0 +1,80 @@
+// The messages between apps/web and apps/server. Types and constants only: the server validates everything.
+import type { GameEvent, GameState, PlayerInput, VariantId } from '@gursha/core';
+
+/** No 0/O, 1/I/L, 2/Z, 5/S, 8/B or U/V: nothing that is easy to confuse when read out or retyped. */
+export const CODE_ALPHABET = 'ACDEFGHJKMNPQRTWXY34679';
+export const CODE_LENGTH = 6;
+const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+export const isCode = (v: unknown): v is string => typeof v === 'string' && CODE_RE.test(v);
+
+/** How long a disconnected player has to come back to a match. */
+export const GRACE_MS = 10_000;
+/** A snapshot every 2 ticks: 30 a second. */
+export const SNAPSHOT_EVERY = 2;
+
+/** 0 is the host (Selam), 1 is the guest (Dawit). */
+export type Seat = 0 | 1;
+
+export interface InputMsg extends PlayerInput {
+  /** Counts up by one per input. The server ignores anything that does not go up. */
+  seq: number;
+}
+
+export interface RoomInfo {
+  /** lobby: waiting to start. paused: someone is disconnected mid-match. over: the match is decided. */
+  phase: 'lobby' | 'match' | 'paused' | 'over';
+  variant: VariantId;
+  /** Someone holds this seat. */
+  seated: [boolean, boolean];
+  /** They are connected and looking. */
+  present: [boolean, boolean];
+  /** While paused: how long the missing player has left. */
+  pauseLeftMs: number;
+  rematch: [boolean, boolean];
+  /** The match was decided because a player did not come back. */
+  forfeit: boolean;
+}
+
+export interface Snapshot {
+  s: GameState;
+  /** Core events since the previous snapshot. */
+  events: GameEvent[];
+  /** The last input of yours that the server has used. */
+  ack: number;
+}
+
+export type Fail = 'notFound' | 'full' | 'badRequest' | 'busy';
+export type Reply<T = object> = ({ ok: true } & T) | { ok: false; error: Fail };
+
+export interface Joined {
+  code: string;
+  seat: Seat;
+  /** Secret: what lets this player, and only this player, back into the seat. */
+  token: string;
+  room: RoomInfo;
+}
+
+export interface Peek {
+  variant: VariantId;
+}
+
+/** left: the other player left or did not come back. expired: the room is gone. */
+export type CloseReason = 'left' | 'expired';
+
+export interface ClientToServer {
+  create(msg: { variant: VariantId }, ack: (r: Reply<Joined>) => void): void;
+  peek(msg: { code: string }, ack: (r: Reply<Peek>) => void): void;
+  join(msg: { code: string }, ack: (r: Reply<Joined>) => void): void;
+  rejoin(msg: { code: string; token: string }, ack: (r: Reply<Joined>) => void): void;
+  input(msg: InputMsg): void;
+  /** Before the match only: the page is hidden, so do not start yet. */
+  away(msg: { away: boolean }): void;
+  rematch(): void;
+  leave(): void;
+}
+
+export interface ServerToClient {
+  room(info: RoomInfo): void;
+  snap(snap: Snapshot): void;
+  closed(msg: { reason: CloseReason }): void;
+}

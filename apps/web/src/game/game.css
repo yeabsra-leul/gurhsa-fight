@@ -40,3 +40,8 @@ footer p{margin:0;max-width:64ch}
 .seg button.on{background:#ffc72e;outline:3px solid #fff;outline-offset:2px}
 .blurb{margin:0;font-size:14px;opacity:.9}
 .friend:disabled{opacity:.55;cursor:not-allowed}
+.heading{font:400 28px/1.15 "Lilita One",Nunito,sans-serif;margin:0}
+.warn{margin:0;background:#fff6df;color:#7d1f1c;border:3px solid #2b1210;border-radius:12px;padding:8px 14px}
+.link{margin:0;max-width:100%;overflow-wrap:anywhere;background:#0c4f4a;border:3px solid #2b1210;border-radius:12px;padding:8px 14px;user-select:text;-webkit-user-select:text}
+.copybox{width:min(100%,360px)}
+.home button:disabled,.card button:disabled{opacity:.55;cursor:default}
