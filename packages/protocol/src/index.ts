@@ -7,8 +7,12 @@ export const CODE_LENGTH = 6;
 const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 export const isCode = (v: unknown): v is string => typeof v === 'string' && CODE_RE.test(v);
 
-/** How long a disconnected player has to come back to a match. */
+/** The longest one disconnection may last in a match. */
 export const GRACE_MS = 10_000;
+/** All the time one player may spend disconnected in one match. */
+export const BUDGET_MS = 20_000;
+/** Countdown before play goes on after a disconnection. */
+export const RESUME_MS = 3_000;
 /** A snapshot every 2 ticks: 30 a second. */
 export const SNAPSHOT_EVERY = 2;
 
@@ -21,8 +25,8 @@ export interface InputMsg extends PlayerInput {
 }
 
 export interface RoomInfo {
-  /** lobby: waiting to start. paused: someone is disconnected mid-match. over: the match is decided. */
-  phase: 'lobby' | 'match' | 'paused' | 'over';
+  /** lobby: waiting to start. paused: someone is disconnected mid-match. resuming: all back, counting down. */
+  phase: 'lobby' | 'match' | 'paused' | 'resuming' | 'over';
   variant: VariantId;
   /** Someone holds this seat. */
   seated: [boolean, boolean];
@@ -30,6 +34,8 @@ export interface RoomInfo {
   present: [boolean, boolean];
   /** While paused: how long the missing player has left. */
   pauseLeftMs: number;
+  /** While resuming: until play goes on. */
+  resumeLeftMs: number;
   rematch: [boolean, boolean];
   /** The match was decided because a player did not come back. */
   forfeit: boolean;
@@ -71,6 +77,8 @@ export interface ClientToServer {
   away(msg: { away: boolean }): void;
   rematch(): void;
   leave(): void;
+  /** Answered at once: how the client measures its delay. */
+  ping(ack: () => void): void;
 }
 
 export interface ServerToClient {
@@ -78,3 +86,5 @@ export interface ServerToClient {
   snap(snap: Snapshot): void;
   closed(msg: { reason: CloseReason }): void;
 }
+
+export { DelayLine } from './delay';

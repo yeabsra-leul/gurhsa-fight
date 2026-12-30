@@ -27,14 +27,18 @@ interface Props {
   help: string;
   /** Replaces the HUD's banner when set. */
   banner?: string;
+  /** Replaces the HUD's big countdown when set. */
+  big?: string;
+  footerExtra?: ReactNode;
   button?: ReactNode;
   overlay?: ReactNode;
 }
 
-export function GameView({ refs, hud, me, subtitle, help, banner, button, overlay }: Props) {
+export function GameView({ refs, hud, me, subtitle, help, banner, big, button, overlay, footerExtra }: Props) {
   const playing = hud.screen === 'play' || hud.screen === 'debug';
   const name = (i: 0 | 1) => (i === me ? `${NAMES[i]} (you)` : NAMES[i]);
   const text = banner || hud.banner;
+  const count = big || hud.big;
   return (
     <div className="game">
       <header>
@@ -64,9 +68,9 @@ export function GameView({ refs, hud, me, subtitle, help, banner, button, overla
           Round {hud.round} · {subtitle}
         </div>
         {button}
-        {playing && hud.big ? (
-          <div className="big" key={hud.big}>
-            {hud.big}
+        {playing && count ? (
+          <div className="big" key={count}>
+            {count}
           </div>
         ) : null}
         {playing && text ? <div className="banner">{text}</div> : null}
@@ -74,6 +78,7 @@ export function GameView({ refs, hud, me, subtitle, help, banner, button, overla
       </div>
       <footer>
         <p aria-live="polite">{help}</p>
+        {footerExtra}
       </footer>
     </div>
   );

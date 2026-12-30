@@ -1,7 +1,8 @@
 // One visit to one room: the socket, the seat token, and the latest of what the server said.
-import type { GameEvent, GameState, PlayerInput, VariantId } from '@gursha/core';
-import type { ClientToServer, Joined, Reply, RoomInfo, Seat, ServerToClient, Snapshot } from '@gursha/protocol';
+import { CONFIG, type GameEvent, type GameState, type PlayerInput, type VariantId } from '@gursha/core';
+import { DelayLine, type ClientToServer, type Joined, type Reply, type RoomInfo, type Seat, type ServerToClient, type Snapshot } from '@gursha/protocol';
 import { io, type Socket } from 'socket.io-client';
+import { ServerClock } from './netview';
 
 /**
  * connecting: not answered yet. invite: we opened someone's link. seated: we hold a seat (see `room`).
@@ -23,14 +24,43 @@ export interface View {
 
 const TIMEOUT_MS = 5000;
 const tokenKey = (code: string) => `gursha.room.${code}`;
+const NET_KEY = 'gursha.net';
+const PING_MS = 1000;
+/** Snapshots kept for drawing between them: a little over half a second. */
+const HISTORY = 20;
+
+/** Dev only: extra delay to test with. `rtt` is added to the round trip; `jitter` is up to that much more, each way. */
+export interface Net {
+  rtt: number;
+  jitter: number;
+}
+
+function loadNet(): Net {
+  if (!import.meta.env.DEV) return { rtt: 0, jitter: 0 };
+  try {
+    const n = JSON.parse(sessionStorage.getItem(NET_KEY) ?? 'null') as Net | null;
+    return { rtt: Number(n?.rtt) || 0, jitter: Number(n?.jitter) || 0 };
+  } catch {
+    return { rtt: 0, jitter: 0 };
+  }
+}
 
 export class OnlineSession {
   view: View;
-  /** The last two snapshots, for drawing between them. */
-  prev: GameState | null = null;
-  cur: GameState | null = null;
-  arrived = 0;
-  onEvents: ((events: GameEvent[], state: GameState) => void) | null = null;
+  /** Recent snapshots, oldest first. */
+  history: GameState[] = [];
+  /** The last of our inputs the server had used, as of the newest snapshot. */
+  ack = -1;
+  readonly clock = new ServerClock(1000 / CONFIG.tickRate);
+  onSnapshot: ((state: GameState, events: GameEvent[], ack: number) => void) | null = null;
+  net: Net = loadNet();
+  /** Round trip in ms (median of the last few), or null before the first answer. */
+  ping: number | null = null;
+  private pings: number[] = [];
+  private readonly up = new DelayLine();
+  private readonly down = new DelayLine();
+  private readonly pinger: ReturnType<typeof setInterval>;
+  private disposed = false;
   private readonly socket: Socket<ServerToClient, ClientToServer>;
   private token: string | null = null;
   private seq = 0;
@@ -54,21 +84,52 @@ export class OnlineSession {
       if (reason === 'io server disconnect') this.end('elsewhere');
       else this.set({ online: false });
     });
-    this.socket.on('room', (room) => this.onRoom(room));
-    this.socket.on('snap', (snap) => this.onSnap(snap));
-    this.socket.on('closed', ({ reason }) => {
+    this.setNet(this.net);
+    this.pinger = setInterval(() => this.measure(), PING_MS);
+    this.socket.on('room', (room) => this.later(() => this.onRoom(room)));
+    this.socket.on('snap', (snap) => this.later(() => this.onSnap(snap)));
+    this.socket.on('closed', ({ reason }) => this.later(() => {
       // after the last bite there is a result to read: keep it, only the rematch is gone
       if (this.view.status === 'seated' && this.view.room?.phase === 'over') {
         this.end('seated');
         this.set({ closed: true });
       } else this.end(reason === 'left' ? 'left' : 'gone');
-    });
+    }));
     document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   subscribe(f: () => void): () => void {
     this.listeners.add(f);
     return () => this.listeners.delete(f);
+  }
+
+  /** Everything from the server goes through the pretend network. */
+  private later(f: () => void): void {
+    this.down.run(() => {
+      if (!this.disposed) f();
+    });
+  }
+
+  setNet(net: Net): void {
+    this.net = net;
+    this.up.ms = this.down.ms = net.rtt / 2;
+    this.up.jitterMs = this.down.jitterMs = net.jitter;
+    this.pings = [];
+    if (import.meta.env.DEV) sessionStorage.setItem(NET_KEY, JSON.stringify(net));
+  }
+
+  private measure(): void {
+    if (!this.socket.connected) return;
+    const sent = performance.now();
+    this.up.run(() =>
+      this.socket.emit('ping', () =>
+        this.later(() => {
+          this.pings.push(performance.now() - sent);
+          if (this.pings.length > 5) this.pings.shift();
+          this.ping = [...this.pings].sort((a, b) => a - b)[this.pings.length >> 1]!;
+        }),
+      ),
+    );
   }
 
   private set(patch: Partial<View>): void {
@@ -122,24 +183,46 @@ export class OnlineSession {
     this.token = r.token;
     sessionStorage.setItem(tokenKey(r.code), r.token);
     this.set({ status: 'seated', code: r.code, seat: r.seat, variant: r.room.variant, room: r.room });
-    if (document.hidden) this.onVisibility();
+    this.measure();
+    if (document.hidden) {
+      this.tellHost(r.room);
+      this.onVisibility();
+    }
+  }
+
+  /** The host is looking elsewhere: say in the tab that the friend is here. */
+  private tellHost(room: RoomInfo): void {
+    if (this.view.seat === 0 && document.hidden && room.seated[1]) document.title = 'Your friend joined!';
   }
 
   private onRoom(room: RoomInfo): void {
     if (this.view.status !== 'seated') return;
-    if (this.view.seat === 0 && document.hidden && room.seated[1] && !this.view.room?.seated[1]) document.title = 'Your friend joined!';
+    if (!this.view.room?.seated[1]) this.tellHost(room);
+    // the server's clock stands still while the match does
+    if (room.phase !== 'match') this.clock.reset();
     this.set({ room, variant: room.variant });
   }
 
-  private onSnap({ s, events }: Snapshot): void {
-    this.prev = this.cur ?? s;
-    this.cur = s;
-    this.arrived = performance.now();
-    if (events.length) this.onEvents?.(events, s);
+  private onSnap({ s, events, ack }: Snapshot): void {
+    const last = this.history[this.history.length - 1];
+    // a rematch counts its ticks from zero again
+    if (last && s.tick < last.tick) {
+      this.history = [];
+      this.clock.reset();
+    }
+    this.history.push(s);
+    if (this.history.length > HISTORY) this.history.shift();
+    this.ack = ack;
+    this.clock.add(s.tick, performance.now());
+    this.onSnapshot?.(s, events, ack);
   }
 
-  sendInput(input: PlayerInput): void {
-    if (this.socket.connected) this.socket.emit('input', { seq: this.seq++, ...input });
+  /** Returns the input's number, or null if it could not be sent. */
+  sendInput(input: PlayerInput): number | null {
+    if (!this.socket.connected) return null;
+    const seq = this.seq++;
+    this.up.run(() => this.socket.emit('input', { seq, ...input }));
+    return seq;
   }
 
   rematch(): void {
@@ -156,7 +239,7 @@ export class OnlineSession {
     const phase = this.view.status === 'seated' ? this.view.room?.phase : undefined;
     if (hidden) {
       if (phase === 'lobby') this.socket.emit('away', { away: true });
-      else if (phase === 'match' || phase === 'paused') this.socket.disconnect();
+      else if (phase === 'match' || phase === 'paused' || phase === 'resuming') this.socket.disconnect();
     } else if (!this.socket.connected) {
       if (this.view.status === 'seated' || this.view.status === 'connecting') this.socket.connect();
     } else if (phase === 'lobby') this.socket.emit('away', { away: false });
@@ -180,6 +263,8 @@ export class OnlineSession {
 
   /** Disconnect but keep the token, so a reload gets the seat back. */
   dispose(): void {
+    this.disposed = true;
+    clearInterval(this.pinger);
     document.removeEventListener('visibilitychange', this.onVisibility);
     document.title = this.title;
     this.socket.disconnect();

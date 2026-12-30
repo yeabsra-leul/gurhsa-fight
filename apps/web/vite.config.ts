@@ -1,6 +1,6 @@
 import { networkInterfaces } from 'node:os';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 
 /** This computer's address on the local network, skipping docker and VM bridges. */
 function lanHost(): string {
@@ -12,12 +12,32 @@ function lanHost(): string {
   return '';
 }
 
+/**
+ * Link previews need the page's full address. A build takes it from VITE_PUBLIC_URL; the dev server uses
+ * whatever address the page was asked for (the LAN, or the tunnel).
+ */
+function linkPreview(): Plugin {
+  let origin = process.env.VITE_PUBLIC_URL?.replace(/\/$/, '') ?? '';
+  return {
+    name: 'link-preview',
+    configureServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        const host = req.headers.host;
+        if (host && /^[\w.:[\]-]+$/.test(host)) origin = `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}`;
+        next();
+      });
+    },
+    transformIndexHtml: (html) => html.replaceAll('__ORIGIN__', origin),
+  };
+}
+
 // In dev the game server is reached through this one, so a phone only needs this one port.
 const proxy = { '/socket.io': { target: 'http://localhost:3001', ws: true } };
 
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  plugins: [react(), linkPreview()],
   define: { __LAN_HOST__: JSON.stringify(command === 'serve' ? lanHost() : '') },
-  server: { host: true, proxy },
+  // the second lets `npm run tunnel` through: Vite refuses hostnames it does not know
+  server: { host: true, proxy, allowedHosts: ['.trycloudflare.com'] },
   preview: { host: true, proxy },
 }));

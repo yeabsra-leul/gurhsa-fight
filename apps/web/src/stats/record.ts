@@ -18,7 +18,10 @@ export interface MatchRecord {
   id: string;
   at: string;
   variant: VariantId;
-  difficulty: Level;
+  /** null online: there is no computer. */
+  difficulty: Level | null;
+  /** Set for online matches: `human` is this browser's player, `computer` the friend. */
+  online?: { pingMs: number | null };
   /** null: left before anyone won. */
   winner: 'human' | 'computer' | null;
   /** Playing time of each finished round, seconds (countdowns not included). */
@@ -64,19 +67,28 @@ const emptySide = (): SideStats => ({ sizes: [], hit: 0, messy: 0, miss: 0, clas
 /** Builds one match's record from core events. The human is player 0. */
 export class MatchRecorder {
   readonly record: MatchRecord;
-  private goTick = 0;
+  private goTick: number | null = null;
+  private readonly me: 0 | 1;
 
   constructor(
-    meta: { variant: VariantId; difficulty: Level },
+    { me = 0, online = false, ...meta }: { variant: VariantId; difficulty: Level | null; me?: 0 | 1; online?: boolean },
     private readonly save: (r: MatchRecord) => void = saveRecord,
   ) {
     const at = new Date().toISOString();
+    this.me = me;
     this.record = { id: `${at}-${Math.random().toString(36).slice(2, 8)}`, at, ...meta, winner: null, rounds: [], human: emptySide(), computer: emptySide() };
+    if (online) this.record.online = { pingMs: null };
+  }
+
+  /** The match was decided (`winner` is a seat). */
+  finish(winner: 0 | 1): void {
+    this.record.winner = winner === this.me ? 'human' : 'computer';
+    this.flush();
   }
 
   handle(events: readonly GameEvent[]): void {
     const rec = this.record;
-    const side = (i: 0 | 1) => (i === 0 ? rec.human : rec.computer);
+    const side = (i: 0 | 1) => (i === this.me ? rec.human : rec.computer);
     for (const e of events) {
       switch (e.type) {
         case 'go':
@@ -96,9 +108,11 @@ export class MatchRecorder {
           break;
         case 'roundWon':
         case 'roundReplay':
-          rec.rounds.push(Math.round((e.tick - this.goTick) / 6) / 10);
-          if (e.type === 'roundWon' && e.matchWon) rec.winner = e.winner === 0 ? 'human' : 'computer';
-          this.flush();
+          // unknown if we joined in the middle of the round
+          if (this.goTick !== null) rec.rounds.push(Math.round((e.tick - this.goTick) / 6) / 10);
+          this.goTick = null;
+          if (e.type === 'roundWon' && e.matchWon) this.finish(e.winner);
+          else this.flush();
           break;
         default:
           break;

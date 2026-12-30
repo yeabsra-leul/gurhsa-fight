@@ -16,7 +16,7 @@ h1{font:400 34px/1.05 "Lilita One",Nunito,sans-serif;margin:0;text-align:center}
 @media(max-width:600px){header{grid-template-columns:1fr 1fr}h1{grid-column:1/-1;grid-row:1;font-size:32px}}
 #stage{position:relative;overflow:hidden;background:#12766d;touch-action:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
-footer{padding:10px 16px 14px;border-top:4px solid #2b1210;display:flex;justify-content:center;text-align:center}
+footer{padding:10px 16px 14px;border-top:4px solid #2b1210;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
 footer p{margin:0;max-width:64ch}
 .round{white-space:nowrap;font-size:16px!important;position:absolute;top:8px;left:50%;transform:translateX(-50%);font:400 20px "Lilita One",sans-serif;background:#2b1210cc;padding:2px 14px;border-radius:12px;pointer-events:none}
 .big{position:absolute;inset:0;display:grid;place-items:center;font:400 min(38vmin,220px) "Lilita One",sans-serif;color:#fff6df;-webkit-text-stroke:8px #2b1210;paint-order:stroke fill;pointer-events:none;animation:pop .9s ease-out both}
@@ -45,3 +45,6 @@ footer p{margin:0;max-width:64ch}
 .link{margin:0;max-width:100%;overflow-wrap:anywhere;background:#0c4f4a;border:3px solid #2b1210;border-radius:12px;padding:8px 14px;user-select:text;-webkit-user-select:text}
 .copybox{width:min(100%,360px)}
 .home button:disabled,.card button:disabled{opacity:.55;cursor:default}
+.net{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-size:13px}
+.net button{min-height:28px;padding:0 7px;margin-left:2px;font-size:13px;border-width:2px;border-radius:7px;box-shadow:none;background:#fff6df}
+.net button.on{background:#ffc72e;outline:2px solid #fff}

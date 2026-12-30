@@ -1,5 +1,5 @@
 import { RULES, type Rules } from './config';
-import { sanitizeInputs } from './input';
+import { sanitizeInput, sanitizeInputs } from './input';
 import { nextRandom } from './rng';
 import type {
   GameEvent,
@@ -77,6 +77,33 @@ export function step(prev: GameState, rawInputs: unknown, rules: Rules = RULES):
       break;
   }
   return { state: s, events };
+}
+
+// ---------------------------------------------------------------- for clients (drawing only, never a result)
+
+/** One player's next tick from their own input alone: what `step` would do to them if nothing touched them. */
+export function predictPlayer(prev: PlayerState, input: PlayerInput, rules: Rules = RULES): PlayerState {
+  const p = { ...prev };
+  const arrived = updatePlayer(p, sanitizeInput(input, rules), p.chew > 0, rules, () => {});
+  // how it ends is not ours to know, but the arm comes back in the same time unless there was a clash
+  if (arrived) beginRetract(p, rules, 'miss', 1);
+  return p;
+}
+
+/**
+ * The arm `ticks` (may be fractional) further along its fixed path. An outgoing arm waits at the target:
+ * how it ends is the server's decision. Nothing but the arm changes.
+ */
+export function advanceArmBy(prev: PlayerState, ticks: number, rules: Rules = RULES): PlayerState {
+  const p = { ...prev };
+  let left = Math.max(0, ticks);
+  while (left >= 1 && p.arm !== 'idle' && !(p.arm === 'out' && p.armT >= p.armDur)) {
+    advanceArm(p, rules);
+    left -= 1;
+  }
+  if (left < 1 && p.arm === 'out') p.travel = Math.min(1, (p.armT + left) / p.armDur);
+  else if (left < 1 && p.arm === 'back') p.travel = p.retractFrom * Math.max(0, 1 - (p.armT + left) / p.armDur);
+  return p;
 }
 
 // ---------------------------------------------------------------- phases

@@ -7,12 +7,14 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "dodge": "tsx scripts/dodge.ts"
   },
   "dependencies": {
     "@gursha/core": "*",
     "@gursha/protocol": "*",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "tsx": "^4.23.18"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.4"

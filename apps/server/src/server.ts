@@ -2,7 +2,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { CONFIG, isVariantId, rulesForVariant, type Rules, type VariantId } from '@gursha/core';
-import { CODE_ALPHABET, CODE_LENGTH, GRACE_MS, SNAPSHOT_EVERY, isCode, type ClientToServer, type Joined, type Reply, type Seat, type ServerToClient } from '@gursha/protocol';
+import { BUDGET_MS, CODE_ALPHABET, CODE_LENGTH, GRACE_MS, RESUME_MS, SNAPSHOT_EVERY, isCode, type ClientToServer, type Joined, type Reply, type Seat, type ServerToClient } from '@gursha/protocol';
 import { Server, type Socket } from 'socket.io';
 import { Room, type Timing } from './room';
 
@@ -14,6 +14,7 @@ export interface ServerOptions extends Partial<Timing> {
   /** Tests use short rules. */
   rulesFor?: (v: VariantId) => Rules;
   maxRooms?: number;
+  createsPerMinute?: number;
 }
 
 type GameSocket = Socket<ClientToServer, ServerToClient> & { data: { room?: Room; seat?: Seat } };
@@ -32,6 +33,8 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 export async function createGameServer(opts: ServerOptions = {}) {
   const timing: Timing = {
     graceMs: opts.graceMs ?? GRACE_MS,
+    budgetMs: opts.budgetMs ?? BUDGET_MS,
+    resumeMs: opts.resumeMs ?? RESUME_MS,
     lobbyGraceMs: opts.lobbyGraceMs ?? 5 * 60_000,
     lobbyMaxMs: opts.lobbyMaxMs ?? 30 * 60_000,
     overMaxMs: opts.overMaxMs ?? 10 * 60_000,
@@ -39,6 +42,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
   const rulesFor = opts.rulesFor ?? rulesForVariant;
   const maxRooms = opts.maxRooms ?? 1000;
   const rooms = new Map<string, Room>();
+  const perMinute = opts.createsPerMinute ?? CREATES_PER_MINUTE;
   const creates = new Map<string, number[]>();
   const pending = new Map<Room, ReturnType<Room['tick']> & object>();
   const sent = new Map<Room, string>();
@@ -60,7 +64,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
   function sendRoom(room: Room, now: number): void {
     const info = room.info(now);
     // the countdown in seconds is enough: no need to send it every tick
-    const key = JSON.stringify({ ...info, pauseLeftMs: Math.ceil(info.pauseLeftMs / 1000) });
+    const key = JSON.stringify({ ...info, pauseLeftMs: Math.ceil(info.pauseLeftMs / 1000), resumeLeftMs: Math.ceil(info.resumeLeftMs / 1000) });
     if (sent.get(room) === key) return;
     sent.set(room, key);
     for (const p of room.players) socketOf(p?.conn)?.emit('room', info);
@@ -139,7 +143,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
   function mayCreate(address: string): boolean {
     const now = performance.now();
     const recent = (creates.get(address) ?? []).filter((t) => now - t < 60_000);
-    const ok = recent.length < CREATES_PER_MINUTE && rooms.size < maxRooms;
+    const ok = recent.length < perMinute && rooms.size < maxRooms;
     if (ok) recent.push(now);
     creates.set(address, recent);
     return ok;
@@ -215,7 +219,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
         old.data = {};
         old.disconnect(true);
       }
-      room.attach(seat, socket.id);
+      room.attach(seat, socket.id, performance.now());
       const reply = takeSeat(room, seat, msg.token as string);
       if (room.state) socket.emit('snap', { s: room.state, events: [], ack: -1 });
       return reply;
@@ -227,6 +231,10 @@ export async function createGameServer(opts: ServerOptions = {}) {
       const { seq, move, targetY, hold } = msg;
       if (!Number.isSafeInteger(seq) || (seq as number) < 0 || !finite(move) || !(targetY === null || finite(targetY)) || typeof hold !== 'boolean') return;
       room.input(seat, { seq: seq as number, move, targetY, hold });
+    });
+
+    socket.on('ping', (ack: unknown) => {
+      if (typeof ack === 'function') ack();
     });
 
     socket.on('away', (msg: unknown) => {

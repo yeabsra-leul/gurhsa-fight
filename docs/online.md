@@ -49,5 +49,35 @@ Layout: `apps/server` (rooms in `room.ts`, sockets and clock in `server.ts`), `p
   for (5 minutes): that is them sending the link. The countdown starts when both are looking.
 - In a match, a hidden page disconnects (on a computer too, e.g. switching tabs).
 - Leaving on purpose (Home / Leave) closes the room at once; the 10 s only covers disconnects.
-- After a pause the game resumes immediately, without a new countdown.
 - The finished-match screen stays up after the room closes; only Rematch is gone.
+
+## Changes approved with B1
+- After a rejoin, a 3-second countdown before play resumes.
+- Each player has 20 s of disconnected time per match, at most 10 s at once; then they forfeit.
+- Leave asks for confirmation during a match.
+- When the friend joins while the host's page is hidden, the tab title changes. The friend sees
+  "Waiting for your friend to come back".
+- B2 also gets an npm script for a temporary HTTPS tunnel (cloudflared), page and WebSocket on one origin.
+
+## B2 as built
+- Own movement and charge: `apps/web/src/online/predict.ts` replays unacknowledged inputs with core's
+  `predictPlayer`. Arms and the opponent: `online/netview.ts`.
+- "Delay" in the dev controls and in `npm run dodge -w @gursha/server` is added round-trip time.
+- Time left to start dodging a small gursha (size 0.16, 583 ms flight), from the moment the arm appears:
+  0 ms: 455 ms, 80 ms: 378 ms, 150 ms: 313 ms, 250 ms: 230 ms. The server does no lag compensation.
+- Tunnel: `npm run dev`, then in a second terminal `npm run tunnel`; open the printed https address on
+  every device.
+
+## Deploying (not done yet)
+1. **Server** (a host that keeps one Node 22+ process running and allows WebSockets, e.g. Railway, Render, Fly.io):
+   install at the repo root with `npm ci`, start with `npm start -w @gursha/server`.
+   Set `PORT` if the host does not, and `WEB_ORIGIN=https://<web address>`. Health check: `/health`.
+   Run exactly one instance: rooms live in its memory, and a restart or redeploy ends every match.
+2. **Web** (any static host): build with
+   `VITE_SERVER_URL=https://<server address> VITE_PUBLIC_URL=https://<web address> npm run build -w @gursha/web`,
+   publish `apps/web/dist`, and serve `index.html` for every unknown path (`/r/CODE` needs it).
+3. Check: open the web address on two devices, play a match, and send a room link in Telegram to see the preview.
+   Telegram caches previews; `@WebpageBot` refreshes one.
+
+Known limit: behind the host's proxy every player has the same address, so the limit of 30 new rooms a minute
+applies to everyone together.

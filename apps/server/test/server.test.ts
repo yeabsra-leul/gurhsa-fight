@@ -12,7 +12,7 @@ let server: Awaited<ReturnType<typeof createGameServer>>;
 const clients: Client[] = [];
 
 async function start(opts: ServerOptions = {}) {
-  server = await createGameServer({ port: 0, host: '127.0.0.1', rulesFor: short, graceMs: 600, ...opts });
+  server = await createGameServer({ port: 0, host: '127.0.0.1', rulesFor: short, graceMs: 600, resumeMs: 100, ...opts });
 }
 
 afterEach(async () => {
@@ -178,6 +178,44 @@ describe('rooms', () => {
     await until(() => guest.closed === 'left', 2000);
     expect(await new Client().ask('rejoin', { code: made.code, token: joined.token })).toMatchObject({ ok: false });
     expect(server.rooms.size).toBe(0);
+  });
+
+  it('after a rejoin the game counts down before it moves again', async () => {
+    await start({ graceMs: 3000, resumeMs: 500, rulesFor: () => deriveRules({ ...CONFIG, countdownSeconds: 0.1 }) });
+    const { host, guest, made, joined } = await pair();
+    await until(() => host.snap?.s.phase === 'playing');
+    guest.close();
+    await until(() => host.room?.phase === 'paused');
+    await sleep(50);
+    const tick = host.snap!.s.tick;
+    const back = new Client();
+    await back.ok('rejoin', { code: made.code, token: joined.token });
+    await until(() => host.room?.phase === 'resuming');
+    expect(host.room!.resumeLeftMs).toBeGreaterThan(300);
+    await sleep(250);
+    expect(host.snap!.s.tick).toBe(tick);
+    await until(() => host.room?.phase === 'match');
+    await until(() => host.snap!.s.tick > tick);
+  });
+
+  it('disconnected time adds up over a match: when it is spent, the next drop forfeits sooner', async () => {
+    await start({ graceMs: 600, budgetMs: 900, rulesFor: () => deriveRules({ ...CONFIG, countdownSeconds: 0.1 }) });
+    const { host, guest, made, joined } = await pair();
+    await until(() => host.snap?.s.phase === 'playing');
+    let current = guest;
+    for (let i = 0; i < 2; i++) {
+      current.close();
+      await sleep(350); // under the per-outage limit both times
+      current = new Client();
+      await current.ok('rejoin', { code: made.code, token: joined.token });
+      await until(() => host.room?.phase === 'match');
+    }
+    current.close(); // about 200 ms of allowance left
+    await until(() => host.room?.phase === 'paused');
+    expect(host.room!.pauseLeftMs).toBeLessThan(250);
+    await until(() => host.room?.phase === 'over', 450);
+    expect(host.room!.forfeit).toBe(true);
+    expect(host.snap!.s.matchWinner).toBe(0);
   });
 
   it('leaving ends the room and tells the other player; empty rooms are deleted', async () => {

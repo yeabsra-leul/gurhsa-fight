@@ -50,3 +50,20 @@ describe('match stats', () => {
     expect(loadRecords(undefined)).toEqual([]);
   });
 });
+
+describe('online match stats', () => {
+  it("records from this player's side, with a forfeit and the delay", () => {
+    const saved: MatchRecord[] = [];
+    const rec = new MatchRecorder({ variant: 'classic', difficulty: null, me: 1, online: true }, (r) => saved.push(structuredClone(r)));
+    rec.handle([
+      { type: 'go', tick: 180 },
+      { type: 'throw', player: 1, size: 0.5, tick: 200 },
+      { type: 'throw', player: 0, size: 0.9, tick: 201 },
+    ]);
+    rec.record.online = { pingMs: 84 };
+    rec.finish(1);
+    const m = saved.at(-1)!;
+    expect(m).toMatchObject({ winner: 'human', online: { pingMs: 84 } });
+    expect([m.human.sizes, m.computer.sizes]).toEqual([[0.5], [0.9]]);
+  });
+});

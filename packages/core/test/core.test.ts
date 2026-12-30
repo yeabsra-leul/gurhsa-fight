@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RULES, createInitialState, step, type GameState } from '../src';
-import { HOLD, IDLE, coverage, of, playingState, run, scriptedInputs, type Pair } from './helpers';
+import { RULES, advanceArmBy, createInitialState, predictPlayer, step, type GameState } from '../src';
+import { HOLD, armOut, IDLE, coverage, of, playingState, run, scriptedInputs, type Pair } from './helpers';
 
 function play(seed: number, inputs: Pair[]) {
   let s: GameState = createInitialState(seed);
@@ -132,5 +132,28 @@ describe('purity', () => {
         .replace(/\/\/.*$/gm, '');
       expect(code, f).not.toMatch(banned);
     }
+  });
+});
+
+describe('helpers for a client that draws ahead', () => {
+  it('predictPlayer is what step does to a player nothing else touches', () => {
+    let s = playingState();
+    let p = s.players[0];
+    for (let i = 0; i < 200; i++) {
+      const input = { move: i < 60 ? 1 : -1, targetY: null, hold: i % 90 < 50 };
+      s = step(s, [input, IDLE]).state;
+      p = predictPlayer(p, input);
+      expect({ ...p, outcome: null }).toEqual({ ...s.players[0], outcome: null });
+    }
+  });
+
+  it('advanceArmBy follows the arm and leaves it waiting at the target', () => {
+    const s = playingState();
+    armOut(s, 0, 0.5, 5);
+    const p = s.players[0];
+    expect(advanceArmBy(p, 2.5).travel).toBeCloseTo(7.5 / p.armDur);
+    const far = advanceArmBy(p, 500);
+    expect([far.arm, far.travel]).toEqual(['out', 1]);
+    expect(p.armT).toBe(5); // the input is not touched
   });
 });

@@ -98,7 +98,7 @@ export function OnlineScreen({ code, variant, difficulty, onHome }: Props) {
       return view.seat === 0 ? (
         page('Invite a friend', <Invite code={view.code!} variant={view.variant} joined={!!room?.seated[1]} onPractise={() => setPractising(true)} />)
       ) : (
-        page(`Waiting for ${NAMES[0]}`, <p className="tag">The game starts as soon as they are back.</p>)
+        page('Waiting for your friend to come back', <p className="tag">The game starts as soon as {NAMES[0]} is here.</p>)
       );
   }
 }
