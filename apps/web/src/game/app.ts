@@ -5,6 +5,7 @@ import { Effects } from './fx';
 import { drawFrame } from './frame';
 import { InputHub, USED_KEYS } from './inputhub';
 import { armExponent, layout } from './layout';
+import { MatchRecorder } from '../stats/record';
 
 export type Screen = 'play' | 'paused' | 'over' | 'debug';
 
@@ -55,6 +56,8 @@ export class GameApp {
   readonly fx = new Effects();
   readonly hub = new InputHub();
   private bot: Bot;
+  /** Dev only: this match's stats for /stats. */
+  private recorder: MatchRecorder | null = null;
   private screen: Screen = 'play';
   private raf = 0;
   private last = 0;
@@ -75,6 +78,7 @@ export class GameApp {
     this.engine = new Engine(seed(), this.rules);
     this.bot = new Bot(opts.difficulty, seed(), 1, this.rules);
     this.ctx = canvas.getContext('2d')!;
+    this.newRecord();
     this.bindInput();
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -83,6 +87,8 @@ export class GameApp {
 
   /** A fresh match: new seed, countdown starts now. */
   start(): void {
+    this.recorder?.flush();
+    this.newRecord();
     this.engine.reset(seed());
     this.bot = new Bot(this.opts.difficulty, seed(), 1, this.rules);
     this.fx.reset();
@@ -109,8 +115,13 @@ export class GameApp {
   }
 
   destroy(): void {
+    this.recorder?.flush();
     cancelAnimationFrame(this.raf);
     for (const f of this.cleanup) f();
+  }
+
+  private newRecord(): void {
+    if (import.meta.env.DEV) this.recorder = new MatchRecorder(this.opts);
   }
 
   // ----------------------------------------------------------- loop
@@ -120,6 +131,7 @@ export class GameApp {
     this.last = t;
     if (this.screen === 'play') {
       const events = this.engine.advance(dt, () => [this.hub.sample(), this.bot.act(this.engine.state)]);
+      this.recorder?.handle(events); // here, not in afterTicks: scripted debugRun ticks are not a human match
       if (events.length) this.afterTicks(events);
       this.fx.update(Math.min(dt, 100) / 1000);
       if (this.engine.state.phase === 'matchOver') this.screen = 'over';
@@ -188,6 +200,7 @@ export class GameApp {
     });
     on(window, 'keyup', (e: KeyboardEvent) => this.hub.keyUp(e.code));
     on(window, 'blur', () => this.interrupt());
+    on(window, 'pagehide', () => this.recorder?.flush()); // reload or closed tab mid-match
     on(document, 'visibilitychange', () => {
       if (document.hidden) this.interrupt();
     });

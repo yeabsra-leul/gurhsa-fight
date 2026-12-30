@@ -80,10 +80,16 @@ for (const v of variants) {
   for (let n = 0; n < N; n++) play(v, n, st);
   const rules = rulesForVariant(v);
   const win = (100 * st.strongWins) / N;
-  const ok = win >= 85;
-  if (!ok && strong === 'hard' && weak === 'easy') allOk = false;
+  // Targets: hard beats easy at least 85%. Hard beats medium 65-80% in classic, more than half elsewhere.
+  const [ok, target] =
+    strong === 'hard' && weak === 'medium'
+      ? v === 'classic'
+        ? [win >= 65 && win <= 80, '65-80%']
+        : [win > 50, 'over 50%']
+      : [win >= 85, 'at least 85%'];
+  if (!ok) allOk = false;
   console.log(`== ${v} (bellyMax ${rules.bellyMax}) — ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  console.log(`  ${strong} wins ${win.toFixed(1)}%  ${weak} wins ${((100 * st.weakWins) / N).toFixed(1)}%  unfinished ${st.unfinished}  ${ok ? 'OK' : 'BELOW 85%'}`);
+  console.log(`  ${strong} wins ${win.toFixed(1)}%  ${weak} wins ${((100 * st.weakWins) / N).toFixed(1)}%  unfinished ${st.unfinished}  ${ok ? 'OK' : 'MISSES'} (target ${target})`);
   console.log(`  round length ${(st.roundTicks / Math.max(1, st.rounds) / 60).toFixed(1)} s over ${st.rounds} rounds (${st.replays} replays); match ${(st.matchTicks / N / 60).toFixed(0)} s incl. countdowns`);
   console.log(`  per throw (${st.throws}): hit ${pct(st.hit, st.throws)}  messy ${pct(st.messy, st.throws)}  miss ${pct(st.miss, st.throws)}  clash ${pct(st.clash * 2, st.throws)}  spills ${st.overcharge}`);
   for (const [k, name] of [[0, strong], [1, weak]] as const) {

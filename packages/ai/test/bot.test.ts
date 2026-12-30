@@ -72,18 +72,43 @@ describe('computer player', () => {
     for (const level of LEVELS) expect(playMatch(new Bot(level, 1, 0), new Bot(level, 2, 1), 4, RULES, 6000).events).toContain('throw');
   });
 
-  it('hard beats easy clearly, in every variant (the full 1,000-match check is scripts/matches.ts)', () => {
-    for (const v of VARIANT_IDS) {
-      const rules = rulesForVariant(v);
-      let wins = 0;
-      const N = 30;
-      for (let n = 0; n < N; n++) {
-        const hardSeat = (n % 2) as 0 | 1;
-        const bots = [new Bot(hardSeat === 0 ? 'hard' : 'easy', n * 2 + 1, 0, rules), new Bot(hardSeat === 1 ? 'hard' : 'easy', n * 2 + 2, 1, rules)] as const;
-        const r = playMatch(bots[0], bots[1], 100 + n, rules);
-        if (r.s.matchWinner === hardSeat) wins++;
-      }
-      expect(wins / N).toBeGreaterThanOrEqual(0.85);
+  it('never looks at anything newer than its delay: what the opponent just did changes nothing', () => {
+    const a = new Bot('hard', 3, 0);
+    const b = new Bot('hard', 3, 0);
+    const s = playState();
+    for (let t = 0; t < 200; t++) {
+      const other = structuredClone(s);
+      if (t >= 200 - PARAMS.hard.delayTicks) Object.assign(other.players[1], { y: 180, chew: 30, arm: 'back', charge: 50, needRelease: true });
+      expect(b.act(other)).toEqual(a.act(structuredClone(s)));
     }
   });
+
+  it('pounces on an opening: it lets go early when it sees the opponent pulling an arm back', () => {
+    const keen: BotParams = { ...PARAMS.hard, delayTicks: 0, punish: 1, patience: 0, jab: 0, greed: [1, 1] };
+    const bot = new Bot(keen, 1, 0);
+    const s = playState();
+    const hold = () => {
+      const i = bot.act(structuredClone(s));
+      if (i.hold) s.players[0].charge++;
+      return i.hold;
+    };
+    for (let t = 0; t < 30; t++) expect(hold()).toBe(true); // nowhere near the full charge it wants
+    s.players[1].arm = 'back';
+    expect(hold()).toBe(false);
+  });
+
+  it('hard is the strongest level (the full 1,000-match check is scripts/matches.ts)', () => {
+    const wins = (weak: 'easy' | 'medium', v: (typeof VARIANT_IDS)[number], N: number) => {
+      const rules = rulesForVariant(v);
+      let won = 0;
+      for (let n = 0; n < N; n++) {
+        const hardSeat = (n % 2) as 0 | 1;
+        const bots = [new Bot(hardSeat === 0 ? 'hard' : weak, n * 2 + 1, 0, rules), new Bot(hardSeat === 1 ? 'hard' : weak, n * 2 + 2, 1, rules)] as const;
+        if (playMatch(bots[0], bots[1], 100 + n, rules).s.matchWinner === hardSeat) won++;
+      }
+      return won / N;
+    };
+    expect(wins('easy', 'classic', 60)).toBeGreaterThanOrEqual(0.8);
+    for (const v of VARIANT_IDS) expect(wins('medium', v, 40)).toBeGreaterThan(0.5);
+  }, 60_000);
 });

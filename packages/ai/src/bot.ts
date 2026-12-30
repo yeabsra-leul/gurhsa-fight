@@ -24,12 +24,18 @@ export interface BotParams {
   alignFrac: number;
   /** Chance per gursha that it holds too long and spills. */
   blunder: number;
+  /** Chance per gursha that it is a quick small one (a quarter charge or so) instead of a `greed` one. */
+  jab: number;
+  /** Chance per gursha that it throws at once when it sees an opening: the opponent chewing or pulling its arm back. */
+  punish: number;
+  /** Chance per gursha that it sits on the charge and waits for such an opening (usually after a miss). */
+  patience: number;
 }
 
 export const PARAMS: Record<Level, BotParams> = {
-  easy: { delayTicks: 30, dodgeChance: 0.1, dodgeDistance: 45, aimError: 50, thinkSeconds: [0.6, 1.3], distraction: 0.3, greed: [0.15, 0.8], alignFrac: 1.8, blunder: 0.12 },
-  medium: { delayTicks: 14, dodgeChance: 0.45, dodgeDistance: 62, aimError: 24, thinkSeconds: [0.3, 0.8], distraction: 0.15, greed: [0.4, 1.0], alignFrac: 1.0, blunder: 0.04 },
-  hard: { delayTicks: 9, dodgeChance: 0.7, dodgeDistance: 68, aimError: 8, thinkSeconds: [0.15, 0.4], distraction: 0.05, greed: [0.7, 1.0], alignFrac: 0.6, blunder: 0 },
+  easy: { delayTicks: 30, dodgeChance: 0.1, dodgeDistance: 45, aimError: 50, thinkSeconds: [0.6, 1.3], distraction: 0.3, greed: [0.15, 0.8], alignFrac: 1.8, blunder: 0.12, jab: 0, punish: 0, patience: 0 },
+  medium: { delayTicks: 20, dodgeChance: 0.45, dodgeDistance: 62, aimError: 24, thinkSeconds: [0.3, 0.8], distraction: 0.15, greed: [0.4, 1.0], alignFrac: 1.0, blunder: 0.04, jab: 0, punish: 0, patience: 0 },
+  hard: { delayTicks: 14, dodgeChance: 0.65, dodgeDistance: 68, aimError: 20, thinkSeconds: [0.15, 0.4], distraction: 0.05, greed: [0.5, 1.0], alignFrac: 1.0, blunder: 0, jab: 0.25, punish: 0.85, patience: 0.3 },
 };
 
 const NEUTRAL: PlayerInput = { move: 0, targetY: null, hold: false };
@@ -50,6 +56,8 @@ export class Bot {
   private holding = false;
   private want = 0;
   private wantSpill = false;
+  private punishing = false;
+  private patient = false;
 
   constructor(
     level: Level | BotParams,
@@ -81,6 +89,12 @@ export class Bot {
     const opp = this.opponent()!;
     const r = this.rules;
 
+    // ---- an opening, judged only from what it has seen. A chew has a known length, so it can count down from the
+    // late picture and throw so the gursha lands just as the chewing (which makes them immune) ends.
+    const size = clamp(mine.charge / r.chargeFullTicks, r.minSize, 1);
+    const chewLeft = opp.chew - this.p.delayTicks;
+    const opening = opp.arm === 'back' || (opp.chew > 0 && chewLeft <= r.windupTicks + r.outTicks(size));
+
     // ---- where to be
     this.think -= 1;
     const incoming = opp.arm === 'out' || opp.arm === 'windup';
@@ -104,6 +118,8 @@ export class Bot {
     }
     if (this.dodge === 1) {
       // dodging: stay at the chosen spot until the gursha has landed (do not walk back into it)
+    } else if (opening && this.punishing) {
+      this.goal = opp.y; // it cannot dodge or answer right now: line up on it
     } else if (this.think <= 0) {
       this.think = Math.round(this.rng.range(...this.p.thinkSeconds) * r.tickRate);
       this.goal = this.rng.chance(this.p.distraction) ? this.rng.range(r.minY, r.maxY) : opp.y + this.rng.gauss() * this.p.aimError;
@@ -120,15 +136,20 @@ export class Bot {
       this.holding = true;
       this.wantSpill = this.rng.chance(this.p.blunder);
       const frac = this.rng.range(...this.p.greed);
-      this.want = this.wantSpill ? r.overchargeTicks + 5 : Math.max(r.minChargeTicks, Math.round(frac * r.chargeFullTicks));
+      const jab = this.p.jab > 0 && this.rng.chance(this.p.jab);
+      const share = jab ? this.rng.range(r.minSize, 0.4) : frac;
+      this.want = this.wantSpill ? r.overchargeTicks + 5 : Math.max(r.minChargeTicks, Math.round(share * r.chargeFullTicks));
+      this.punishing = this.p.punish > 0 && this.rng.chance(this.p.punish);
+      this.patient = this.p.patience > 0 && this.rng.chance(this.p.patience);
       hold = true;
     } else {
       hold = true;
-      const size = clamp(mine.charge / r.chargeFullTicks, r.minSize, 1);
       const tol = r.hitBaseTolerance + r.hitSizeTolerance * size;
       const aligned = Math.abs(mine.y - opp.y) < tol * this.p.alignFrac;
       const limit = r.overchargeTicks - 6;
-      if (!this.wantSpill && mine.charge >= this.want && (aligned || mine.charge >= limit)) {
+      const ready = !this.patient && mine.charge >= this.want;
+      const pounce = this.punishing && opening && mine.charge >= r.minChargeTicks;
+      if (!this.wantSpill && (((ready || pounce) && aligned) || mine.charge >= limit)) {
         hold = false;
         this.holding = false;
       }
