@@ -14,7 +14,8 @@ export class Predictor {
   /** What is left of the last correction: drawn height minus predicted height. */
   offset = 0;
 
-  constructor(private readonly rules: Rules) {}
+  /** `rules` changes between rounds: the wind-up does. */
+  constructor(public rules: Rules) {}
 
   /** One input was sent: apply it at once. */
   input(seq: number, input: PlayerInput): void {

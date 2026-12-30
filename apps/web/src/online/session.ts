@@ -1,5 +1,5 @@
 // One visit to one room: the socket, the seat token, and the latest of what the server said.
-import { CONFIG, type GameEvent, type GameState, type PlayerInput, type VariantId } from '@gursha/core';
+import { CONFIG, RULES, type GameEvent, type GameState, type PlayerInput, type VariantId } from '@gursha/core';
 import { DelayLine, type ClientToServer, type Joined, type Reply, type RoomInfo, type Seat, type ServerToClient, type Snapshot } from '@gursha/protocol';
 import { io, type Socket } from 'socket.io-client';
 import { ServerClock } from './netview';
@@ -51,6 +51,8 @@ export class OnlineSession {
   history: GameState[] = [];
   /** The last of our inputs the server had used, as of the newest snapshot. */
   ack = -1;
+  /** This round's wind-up in ticks. */
+  windup: number = RULES.windupTicks;
   readonly clock = new ServerClock(1000 / CONFIG.tickRate);
   onSnapshot: ((state: GameState, events: GameEvent[], ack: number) => void) | null = null;
   net: Net = loadNet();
@@ -88,6 +90,7 @@ export class OnlineSession {
     this.pinger = setInterval(() => this.measure(), PING_MS);
     this.socket.on('room', (room) => this.later(() => this.onRoom(room)));
     this.socket.on('snap', (snap) => this.later(() => this.onSnap(snap)));
+    this.socket.on('probe', (ack) => this.later(() => this.up.run(ack)));
     this.socket.on('closed', ({ reason }) => this.later(() => {
       // after the last bite there is a result to read: keep it, only the rematch is gone
       if (this.view.status === 'seated' && this.view.room?.phase === 'over') {
@@ -203,7 +206,8 @@ export class OnlineSession {
     this.set({ room, variant: room.variant });
   }
 
-  private onSnap({ s, events, ack }: Snapshot): void {
+  private onSnap({ s, events, ack, windup }: Snapshot): void {
+    this.windup = windup;
     const last = this.history[this.history.length - 1];
     // a rematch counts its ticks from zero again
     if (last && s.tick < last.tick) {

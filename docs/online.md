@@ -63,10 +63,31 @@ Layout: `apps/server` (rooms in `room.ts`, sockets and clock in `server.ts`), `p
 - Own movement and charge: `apps/web/src/online/predict.ts` replays unacknowledged inputs with core's
   `predictPlayer`. Arms and the opponent: `online/netview.ts`.
 - "Delay" in the dev controls and in `npm run dodge -w @gursha/server` is added round-trip time.
-- Time left to start dodging a small gursha (size 0.16, 583 ms flight), from the moment the arm appears:
-  0 ms: 455 ms, 80 ms: 378 ms, 150 ms: 313 ms, 250 ms: 230 ms. The server does no lag compensation.
-- Tunnel: `npm run dev`, then in a second terminal `npm run tunnel`; open the printed https address on
-  every device.
+- Time left to start dodging: see the table below.
+- Tunnel: see "Testing over the internet" below.
+
+## Changes approved with B2
+- **Lag fairness:** as each round's play starts, the server takes the slower player's median ping (its own
+  probes, last 5 s) and sets wind-up = 200 ms + clamp(ping - 100, 0, 200) ms. Same for both, fixed for the
+  round, sent in every snapshot. Solo stays at 200 ms.
+- **Pauses:** 3 disconnections per player per match; the fourth is an immediate forfeit (on top of the
+  10 s at once / 20 s total limits).
+- **Slow connection:** an icon by the name of a player whose median ping is over 250 ms.
+
+Small gursha (size 0.16), `npm run dodge -w @gursha/server`, time left to start moving once the arm appears:
+
+| added round trip | wind-up | arm appears after | time left |
+|---|---|---|---|
+| 0 ms | 200 ms | 0 ms | 444 ms |
+| 80 ms | 200 ms | 40 ms | 367 ms |
+| 150 ms | 250 ms | 75 ms | 340 ms |
+| 250 ms | 350 ms | 125 ms | 350 ms |
+
+## Testing over the internet
+`npm run serve` builds the web app and serves it, with the WebSocket, from one server on port 4173 (only the
+built files are reachable). Then `npm run tunnel` in a second terminal, and open the printed https address on
+every device. `VITE_DEBUG_TOOLS=1 npm run serve` also includes `/stats` and the ping display (off by default).
+The build does not update itself: run `npm run serve` again after changing code.
 
 ## Deploying (not done yet)
 1. **Server** (a host that keeps one Node 22+ process running and allows WebSockets, e.g. Railway, Render, Fly.io):

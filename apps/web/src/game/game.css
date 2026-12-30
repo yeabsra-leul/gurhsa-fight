@@ -48,3 +48,4 @@ footer p{margin:0;max-width:64ch}
 .net{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-size:13px}
 .net button{min-height:28px;padding:0 7px;margin-left:2px;font-size:13px;border-width:2px;border-radius:7px;box-shadow:none;background:#fff6df}
 .net button.on{background:#ffc72e;outline:2px solid #fff}
+.slow{margin-left:6px;vertical-align:-1px}

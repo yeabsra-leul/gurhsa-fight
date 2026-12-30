@@ -7,16 +7,20 @@ import { createGameServer } from '../src/server';
 
 const DELAYS = [0, 80, 150, 250];
 const RUNS = 3;
-const server = await createGameServer({ port: 0, host: '127.0.0.1', createsPerMinute: 1000, rulesFor: () => deriveRules({ ...CONFIG, countdownSeconds: 0.1 }) });
+const server = await createGameServer({ port: 0, host: '127.0.0.1', createsPerMinute: 1000, rulesFor: () => deriveRules({ ...CONFIG, countdownSeconds: 2 }) });
 const connect = () => io(`http://127.0.0.1:${server.port}`, { transports: ['websocket'], reconnection: false }) as Socket<ServerToClient, ClientToServer>;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The attacker taps once (the smallest gursha). The defender starts moving `wait` ms after first seeing it. */
-async function trial(rtt: number, wait: number): Promise<{ dodged: boolean; seenAt: number }> {
+async function trial(rtt: number, wait: number): Promise<{ dodged: boolean; seenAt: number; windup: number }> {
   const host = connect();
   const guest = connect();
   const up = new DelayLine(rtt / 2);
   const down = new DelayLine(rtt / 2);
+  // the server measures pings from these, so the defender's answers are as late as everything else
+  host.on('probe', (ack) => ack());
+  guest.on('probe', (ack) => down.run(() => up.run(ack)));
+  let windup = 0;
   const made = await host.emitWithAck('create', { variant: 'classic' });
   if (!made.ok) throw new Error(made.error);
   await guest.emitWithAck('join', { code: made.code });
@@ -28,6 +32,7 @@ async function trial(rtt: number, wait: number): Promise<{ dodged: boolean; seen
   guest.on('snap', (snap: Snapshot) =>
     down.run(() => {
       if (snap.s.phase === 'playing') playing = true;
+      windup = snap.windup;
       if (!seenAt && snap.s.players[0].arm !== 'idle') {
         seenAt = performance.now();
         setTimeout(() => (moving = true), wait);
@@ -60,16 +65,17 @@ async function trial(rtt: number, wait: number): Promise<{ dodged: boolean; seen
   guest.emit('leave');
   await sleep(30);
   guest.disconnect();
-  return { dodged, seenAt: seenAt - threwAt };
+  return { dodged, seenAt: seenAt - threwAt, windup };
 }
 
 const size = Math.max(RULES.minSize, RULES.minChargeTicks / RULES.chargeFullTicks);
 const flight = ((RULES.windupTicks + RULES.outTicks(size)) * 1000) / 60;
-console.log(`Small gursha (size ${size.toFixed(2)}): ${Math.round(flight)} ms from throw to mouth, wind-up included.\n`);
-console.log('added round trip | arm appears after | time left to start dodging');
+console.log(`Small gursha (size ${size.toFixed(2)}): ${Math.round(flight)} ms from throw to mouth with the basic 200 ms wind-up.\n`);
+console.log('added round trip | wind-up | arm appears after | time left to start dodging');
 for (const rtt of DELAYS) {
   const limits: number[] = [];
   const seen: number[] = [];
+  const windups: number[] = [];
   for (let run = 0; run < RUNS; run++) {
     let lo = -1;
     let hi = 700;
@@ -77,12 +83,14 @@ for (const rtt of DELAYS) {
       const mid = Math.round((lo + hi) / 2);
       const t = await trial(rtt, mid);
       seen.push(t.seenAt);
+      windups.push(t.windup);
       if (t.dodged) lo = mid;
       else hi = mid;
     }
     limits.push(Math.max(0, lo));
   }
   const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1]!;
-  console.log(`${String(rtt).padStart(13)} ms | ${String(Math.round(median(seen))).padStart(14)} ms | ${String(median(limits)).padStart(4)} ms  (runs: ${limits.join(', ')})`);
+  const windup = Math.round((median(windups) * 1000) / 60);
+  console.log(`${String(rtt).padStart(13)} ms | ${String(windup).padStart(4)} ms | ${String(Math.round(median(seen))).padStart(14)} ms | ${String(median(limits)).padStart(4)} ms  (runs: ${limits.join(', ')})`);
 }
 await server.close();

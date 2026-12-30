@@ -10,6 +10,18 @@ export const HELP = touch
 
 const winsText = (n: number) => `${n} ${n === 1 ? 'win' : 'wins'}`;
 
+/** Signal bars with only the first one lit. */
+function SlowIcon() {
+  return (
+    <svg className="slow" viewBox="0 0 16 14" width="16" height="14" role="img" aria-label="Slow connection">
+      <title>Slow connection</title>
+      <rect x="1" y="9" width="3.5" height="5" fill="#ffc72e" />
+      <rect x="6.25" y="5" width="3.5" height="9" fill="#fff6df" opacity=".3" />
+      <rect x="11.5" y="0" width="3.5" height="14" fill="#fff6df" opacity=".3" />
+    </svg>
+  );
+}
+
 export interface GameRefs {
   canvas: RefObject<HTMLCanvasElement>;
   stage: RefObject<HTMLDivElement>;
@@ -30,13 +42,20 @@ interface Props {
   /** Replaces the HUD's big countdown when set. */
   big?: string;
   footerExtra?: ReactNode;
+  /** Whose connection is slow. */
+  slow?: [boolean, boolean];
   button?: ReactNode;
   overlay?: ReactNode;
 }
 
-export function GameView({ refs, hud, me, subtitle, help, banner, big, button, overlay, footerExtra }: Props) {
+export function GameView({ refs, hud, me, subtitle, help, banner, big, button, overlay, footerExtra, slow }: Props) {
   const playing = hud.screen === 'play' || hud.screen === 'debug';
-  const name = (i: 0 | 1) => (i === me ? `${NAMES[i]} (you)` : NAMES[i]);
+  const name = (i: 0 | 1) => (
+    <span>
+      {i === me ? `${NAMES[i]} (you)` : NAMES[i]}
+      {slow?.[i] ? <SlowIcon /> : null}
+    </span>
+  );
   const text = banner || hud.banner;
   const count = big || hud.big;
   return (
@@ -44,7 +63,7 @@ export function GameView({ refs, hud, me, subtitle, help, banner, big, button, o
       <header>
         <div className="l">
           <div className="who">
-            <span>{name(0)}</span>
+            {name(0)}
             <span>{winsText(hud.wins[0])}</span>
           </div>
           <div className="bar" role="img" aria-label="How full Selam is">
@@ -54,7 +73,7 @@ export function GameView({ refs, hud, me, subtitle, help, banner, big, button, o
         <h1>Gursha Fight</h1>
         <div className="r">
           <div className="who">
-            <span>{name(1)}</span>
+            {name(1)}
             <span>{winsText(hud.wins[1])}</span>
           </div>
           <div className="bar" role="img" aria-label="How full Dawit is">

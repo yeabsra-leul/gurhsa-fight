@@ -1,14 +1,13 @@
 import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArtSheet } from './art/ArtSheet';
 
 // The game's stylesheet locks scrolling; keep it out of the /art page by loading the game on demand.
 const App = lazy(() => import('./game/App').then((m) => ({ default: m.App })));
 const path = location.pathname.replace(/\/$/, '');
-const isArt = path === '/art';
-// /stats exists in development only; a production build drops the page.
-const Stats = import.meta.env.DEV && path === '/stats' ? lazy(() => import('./stats/StatsPage').then((m) => ({ default: m.StatsPage }))) : null;
+// /art is for development only, /stats too unless the build asks for it
+const Art = import.meta.env.DEV && path === '/art' ? lazy(() => import('./art/ArtSheet').then((m) => ({ default: m.ArtSheet }))) : null;
+const Stats = __TOOLS__ && path === '/stats' ? lazy(() => import('./stats/StatsPage').then((m) => ({ default: m.StatsPage }))) : null;
 
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>{isArt ? <ArtSheet /> : <Suspense fallback={null}>{Stats ? <Stats /> : <App />}</Suspense>}</StrictMode>,
+  <StrictMode><Suspense fallback={null}>{Art ? <Art /> : Stats ? <Stats /> : <App />}</Suspense></StrictMode>,
 );

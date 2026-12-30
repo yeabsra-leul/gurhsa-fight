@@ -5,6 +5,7 @@ import { CONFIG, isVariantId, rulesForVariant, type Rules, type VariantId } from
 import { BUDGET_MS, CODE_ALPHABET, CODE_LENGTH, GRACE_MS, RESUME_MS, SNAPSHOT_EVERY, isCode, type ClientToServer, type Joined, type Reply, type Seat, type ServerToClient } from '@gursha/protocol';
 import { Server, type Socket } from 'socket.io';
 import { Room, type Timing } from './room';
+import { staticFiles } from './static';
 
 export interface ServerOptions extends Partial<Timing> {
   port?: number;
@@ -15,6 +16,8 @@ export interface ServerOptions extends Partial<Timing> {
   rulesFor?: (v: VariantId) => Rules;
   maxRooms?: number;
   createsPerMinute?: number;
+  /** A built web app to serve from the same origin as the WebSocket. */
+  staticDir?: string;
 }
 
 type GameSocket = Socket<ClientToServer, ServerToClient> & { data: { room?: Room; seat?: Seat } };
@@ -26,6 +29,8 @@ const DROPPED_LIMIT = 2000;
 /** Rooms one address may create per minute. */
 const CREATES_PER_MINUTE = 30;
 const MAX_CATCH_UP = 5;
+const PROBE_EVERY_MS = 500;
+const PROBE_TIMEOUT_MS = 5000;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -47,8 +52,11 @@ export async function createGameServer(opts: ServerOptions = {}) {
   const pending = new Map<Room, ReturnType<Room['tick']> & object>();
   const sent = new Map<Room, string>();
 
+  const files = opts.staticDir ? staticFiles(opts.staticDir) : null;
   const http = createServer((req, res) => {
-    res.writeHead(req.url === '/health' ? 200 : 404).end(req.url === '/health' ? 'ok' : '');
+    if (req.url === '/health') res.writeHead(200).end('ok');
+    else if (files) files(req, res);
+    else res.writeHead(404).end();
   });
   const io = new Server<ClientToServer, ServerToClient>(http, {
     transports: ['websocket'],
@@ -60,6 +68,16 @@ export async function createGameServer(opts: ServerOptions = {}) {
   });
 
   const socketOf = (id: string | null | undefined) => (id ? (io.sockets.sockets.get(id) as GameSocket | undefined) : undefined);
+
+  function probe(socket: GameSocket): void {
+    const { room, seat } = socket.data;
+    if (!room || seat === undefined) return;
+    const sent = performance.now();
+    socket.timeout(PROBE_TIMEOUT_MS).emit('probe', (err: unknown) => {
+      // only if the socket still holds that seat
+      if (!err && socket.data.room === room) room.ping(seat, performance.now() - sent);
+    });
+  }
 
   function sendRoom(room: Room, now: number): void {
     const info = room.info(now);
@@ -78,7 +96,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
       const s = socketOf(p?.conn);
       if (!s) continue;
       // a snapshot with nothing but positions may be skipped on a slow link; events may not
-      (must || events.length ? s : s.volatile).emit('snap', { s: room.state, events, ack: p!.usedSeq });
+      (must || events.length ? s : s.volatile).emit('snap', { s: room.state, events, ack: p!.usedSeq, windup: room.windupTicks });
     }
   }
 
@@ -131,6 +149,9 @@ export async function createGameServer(opts: ServerOptions = {}) {
     }
     for (; n > 0; n--) tickAll(now);
   }, 4);
+  const prober = setInterval(() => {
+    for (const s of io.sockets.sockets.values()) probe(s as GameSocket);
+  }, PROBE_EVERY_MS);
 
   const newCode = (): string => {
     for (;;) {
@@ -174,6 +195,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
 
     function takeSeat(room: Room, seat: Seat, token: string): Reply<Joined> {
       socket.data = { room, seat };
+      probe(socket);
       sent.delete(room); // everyone gets the new picture on the next tick
       return { ok: true, code: room.code, seat, token, room: room.info(performance.now()) };
     }
@@ -221,7 +243,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
       }
       room.attach(seat, socket.id, performance.now());
       const reply = takeSeat(room, seat, msg.token as string);
-      if (room.state) socket.emit('snap', { s: room.state, events: [], ack: -1 });
+      if (room.state) socket.emit('snap', { s: room.state, events: [], ack: -1, windup: room.windupTicks });
       return reply;
     });
 
@@ -278,6 +300,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
     rooms,
     async close(): Promise<void> {
       clearInterval(clock);
+      clearInterval(prober);
       await io.close();
     },
   };

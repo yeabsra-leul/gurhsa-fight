@@ -19,7 +19,7 @@ export class OnlineApp {
   private readonly hub = new InputHub();
   private readonly predictor: Predictor;
   private readonly unbind: () => void;
-  /** Dev only: this match's stats for /stats. */
+  /** This match's stats for /stats, where that exists. */
   private recorder: MatchRecorder | null = null;
   private lastTick = -1;
   private pingSum = 0;
@@ -57,9 +57,10 @@ export class OnlineApp {
   private onSnapshot(s: GameState, events: GameEvent[], ack: number): void {
     const seat = this.session.view.seat;
     const playing = s.phase === 'playing' && this.session.view.room?.phase === 'match';
+    this.predictor.rules = { ...this.rules, windupTicks: this.session.windup };
     this.predictor.server(s.players[seat], ack, playing);
     if (events.length) this.view.effects(this.fx, events, s);
-    if (import.meta.env.DEV) this.recordStats(s, events);
+    if (__TOOLS__) this.recordStats(s, events);
   }
 
   private recordStats(s: GameState, events: GameEvent[]): void {

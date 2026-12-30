@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
@@ -10,6 +11,11 @@ function lanHost(): string {
     if (found) return found.address;
   }
   return '';
+}
+
+/** The prototype's own code, for the /art comparison in dev. It must not be in a build. */
+function noPrototype(): Plugin {
+  return { name: 'no-prototype', apply: 'build', closeBundle: () => rmSync(new URL('dist/proto-harness.html', import.meta.url), { force: true }) };
 }
 
 /**
@@ -35,9 +41,12 @@ function linkPreview(): Plugin {
 const proxy = { '/socket.io': { target: 'http://localhost:3001', ws: true } };
 
 export default defineConfig(({ command }) => ({
-  plugins: [react(), linkPreview()],
-  define: { __LAN_HOST__: JSON.stringify(command === 'serve' ? lanHost() : '') },
-  // the second lets `npm run tunnel` through: Vite refuses hostnames it does not know
-  server: { host: true, proxy, allowedHosts: ['.trycloudflare.com'] },
+  plugins: [react(), linkPreview(), noPrototype()],
+  define: {
+    __LAN_HOST__: JSON.stringify(command === 'serve' ? lanHost() : ''),
+    // /stats and the ping display: always in dev, in a build only with VITE_DEBUG_TOOLS=1
+    __TOOLS__: JSON.stringify(command === 'serve' || process.env.VITE_DEBUG_TOOLS === '1'),
+  },
+  server: { host: true, proxy },
   preview: { host: true, proxy },
 }));

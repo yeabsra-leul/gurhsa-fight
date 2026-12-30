@@ -31,7 +31,7 @@ export class GameApp {
   readonly fx = new Effects();
   readonly hub = new InputHub();
   private bot: Bot;
-  /** Dev only: this match's stats for /stats. */
+  /** This match's stats for /stats, where that exists. */
   private recorder: MatchRecorder | null = null;
   private screen: Screen = 'play';
   private raf = 0;
@@ -99,7 +99,7 @@ export class GameApp {
   private readonly onPageHide = () => this.recorder?.flush(); // reload or closed tab mid-match
 
   private newRecord(): void {
-    if (import.meta.env.DEV) this.recorder = new MatchRecorder(this.opts);
+    if (__TOOLS__) this.recorder = new MatchRecorder(this.opts);
   }
 
   // ----------------------------------------------------------- loop

@@ -41,7 +41,7 @@ export function OnlineGame({ session, view, onHome }: { session: OnlineSession; 
     overlay = (
       <div className="card">
         <h2>Connection lost</h2>
-        <p>Reconnecting… {them} wins if you are away 10 seconds at once, or 20 in one match.</p>
+        <p>Reconnecting… {them} wins if you are away 10 seconds at once or 20 in one match, or drop a fourth time.</p>
         <button className="alt" onClick={leave}>
           Leave
         </button>
@@ -85,7 +85,8 @@ export function OnlineGame({ session, view, onHome }: { session: OnlineSession; 
       me={me}
       subtitle={`Online · ${VARIANT_INFO[view.variant].name}`}
       help={HELP}
-      footerExtra={import.meta.env.DEV ? <NetControls session={session} /> : null}
+      footerExtra={__TOOLS__ ? <NetControls session={session} /> : null}
+      slow={room.slow}
       big={resuming ? String(Math.max(1, Math.ceil(room.resumeLeftMs / 1000))) : undefined}
       banner={resuming ? 'Get ready' : first ? (me === 0 ? 'Your friend joined!' : 'You are Dawit, on the right') : undefined}
       overlay={overlay}

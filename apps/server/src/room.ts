@@ -1,6 +1,6 @@
 // One room: two seats and at most one match. No sockets in here, only who is connected and what they sent.
 import { createInitialState, sanitizeInput, step, type GameEvent, type GameState, type PlayerInput, type Rules, type VariantId } from '@gursha/core';
-import type { CloseReason, InputMsg, RoomInfo, Seat } from '@gursha/protocol';
+import { MAX_PAUSES, SLOW_MS, extraWindupMs, type CloseReason, type InputMsg, type RoomInfo, type Seat } from '@gursha/protocol';
 
 export interface Timing {
   /** The longest one disconnection may last. In a finished match, how long to wait for a player. */
@@ -21,6 +21,8 @@ const NEUTRAL: PlayerInput = { move: 0, targetY: null, hold: false };
 /** Inputs wait in line, one used per tick. Beyond this many, repeats are thrown away to catch up. */
 const QUEUE_TARGET = 4;
 const QUEUE_MAX = 30;
+/** Ping samples kept per player: about five seconds' worth. */
+const PING_SAMPLES = 10;
 
 export interface Player {
   token: string;
@@ -29,12 +31,23 @@ export interface Player {
   goneAt: number;
   /** Disconnected time used up in this match, not counting the current outage. */
   outMs: number;
+  /** Disconnections in this match. */
+  drops: number;
+  /** Recent round trips, ms. */
+  rtts: number[];
   away: boolean;
   queue: InputMsg[];
   input: PlayerInput;
   lastSeq: number;
   usedSeq: number;
   rematch: boolean;
+}
+
+function median(a: readonly number[]): number {
+  if (!a.length) return 0;
+  const s = [...a].sort((x, y) => x - y);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 }
 
 export class Room {
@@ -48,6 +61,8 @@ export class Room {
   /** The match is stopped by a disconnection, until the countdown after it has run out. */
   private held = false;
   private resumeAt: number | null = null;
+  /** The rules of the round being played: `rules` with this round's wind-up. */
+  private roundRules: Rules;
 
   constructor(
     readonly code: string,
@@ -58,10 +73,29 @@ export class Room {
     now: number,
   ) {
     this.since = now;
+    this.roundRules = rules;
+  }
+
+  /** This round's wind-up in ticks. */
+  get windupTicks(): number {
+    return this.roundRules.windupTicks;
+  }
+
+  ping(i: Seat, ms: number): void {
+    const p = this.players[i];
+    if (!p) return;
+    p.rtts.push(ms);
+    if (p.rtts.length > PING_SAMPLES) p.rtts.shift();
+  }
+
+  /** Set as each round starts, after the countdown has given time to measure. */
+  private setWindup(): void {
+    const slower = Math.max(...this.players.map((p) => median(p?.rtts ?? [])));
+    this.roundRules = { ...this.rules, windupTicks: this.rules.windupTicks + Math.round((extraWindupMs(slower) * this.rules.tickRate) / 1000) };
   }
 
   seat(i: Seat, token: string, conn: string, now: number): Player {
-    const p: Player = { token, conn, goneAt: now, outMs: 0, away: false, queue: [], input: NEUTRAL, lastSeq: -1, usedSeq: -1, rematch: false };
+    const p: Player = { token, conn, goneAt: now, outMs: 0, drops: 0, rtts: [], away: false, queue: [], input: NEUTRAL, lastSeq: -1, usedSeq: -1, rematch: false };
     this.players[i] = p;
     return p;
   }
@@ -90,13 +124,15 @@ export class Room {
     p.queue = [];
     p.rematch = false;
     if (this.phase === 'match') {
+      p.drops += 1;
       this.held = true;
       this.resumeAt = null;
     }
   }
 
-  /** How long this outage may last: ten seconds, or less if the match's allowance is nearly spent. */
+  /** How long this outage may last: ten seconds, less if the match's allowance is nearly spent, none after too many. */
   private allowance(p: Player): number {
+    if (p.drops > MAX_PAUSES) return 0;
     return Math.max(0, Math.min(this.timing.graceMs, this.timing.budgetMs - p.outMs));
   }
 
@@ -133,9 +169,11 @@ export class Room {
     this.forfeit = false;
     this.held = false;
     this.resumeAt = null;
+    this.roundRules = this.rules;
     this.state = createInitialState(this.seed(), this.rules);
     for (const p of this.players) {
       p!.outMs = 0;
+      p!.drops = 0;
       p!.queue = [];
       p!.input = NEUTRAL;
       p!.rematch = false;
@@ -196,10 +234,15 @@ export class Room {
       }
       return p!.input;
     });
-    const r = step(this.state!, inputs, this.rules);
+    const r = step(this.state!, inputs, this.roundRules);
+    if (r.events.some((e) => e.type === 'go')) this.setWindup();
     this.state = r.state;
     if (r.state.phase === 'matchOver') this.finish(now);
     return r.events;
+  }
+
+  private slow(p: Player | null): boolean {
+    return !!p?.conn && median(p.rtts) > SLOW_MS;
   }
 
   info(now: number): RoomInfo {
@@ -215,6 +258,7 @@ export class Room {
       resumeLeftMs: resuming ? Math.max(0, (this.resumeAt ?? now + this.timing.resumeMs) - now) : 0,
       rematch: [!!a?.rematch, !!b?.rematch],
       forfeit: this.forfeit,
+      slow: [this.slow(a), this.slow(b)],
     };
   }
 }

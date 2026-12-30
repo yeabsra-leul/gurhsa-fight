@@ -1,4 +1,4 @@
-// Dev only: pretend the network is slow, to see how the game feels.
+// The ping; in dev also buttons that pretend the network is slow, to see how the game feels.
 import { useEffect, useState } from 'react';
 import type { Net, OnlineSession } from './session';
 
@@ -24,8 +24,8 @@ export function NetControls({ session }: { session: OnlineSession }) {
   );
   return (
     <div className="net">
-      {row('delay', 'rtt', [0, 80, 150, 250])}
-      {row('jitter', 'jitter', [0, 20, 50])}
+      {import.meta.env.DEV ? row('delay', 'rtt', [0, 80, 150, 250]) : null}
+      {import.meta.env.DEV ? row('jitter', 'jitter', [0, 20, 50]) : null}
       <span>ping {session.ping === null ? '–' : Math.round(session.ping)} ms</span>
     </div>
   );

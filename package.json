@@ -10,7 +10,8 @@
     "dev": "npm run dev -w @gursha/server & npm run dev -w @gursha/web -- --port 5173 --strictPort; wait",
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "tunnel": "cloudflared tunnel --url http://localhost:5173"
+    "tunnel": "cloudflared tunnel --url http://localhost:4173",
+    "serve": "VITE_PUBLIC_URL=__ORIGIN__ npm run build -w @gursha/web && PORT=4173 STATIC_DIR=../web/dist npm start -w @gursha/server"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

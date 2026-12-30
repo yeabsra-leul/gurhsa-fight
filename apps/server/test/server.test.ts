@@ -1,6 +1,9 @@
 // Real Socket.IO clients against the real server. Short rules, so a match takes a second or two.
 import { CONFIG, deriveRules } from '@gursha/core';
 import { CODE_ALPHABET, isCode, type ClientToServer, type CloseReason, type Joined, type Reply, type RoomInfo, type ServerToClient, type Snapshot } from '@gursha/protocol';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGameServer, type ServerOptions } from '../src/server';
@@ -38,7 +41,8 @@ class Client {
   private seq = 0;
   private loop: ReturnType<typeof setInterval> | null = null;
 
-  constructor() {
+  /** `lag`: answer the server's ping probes this late. */
+  constructor(lag = 0) {
     this.socket = io(`http://127.0.0.1:${server.port}`, { transports: ['websocket'], reconnection: false });
     this.socket.on('room', (r) => (this.room = r));
     this.socket.on('snap', (s) => {
@@ -46,6 +50,7 @@ class Client {
       this.events.push(...s.events.map((e) => e.type));
     });
     this.socket.on('closed', (c) => (this.closed = c.reason));
+    this.socket.on('probe', (ack) => void setTimeout(ack, lag));
     clients.push(this);
   }
 
@@ -307,5 +312,89 @@ describe('rooms', () => {
     for (let i = 0; i < 4000; i++) host.socket.emit('input', { seq: i, move: 0, targetY: null, hold: false });
     await until(() => !host.socket.connected);
     expect(guest.socket.connected).toBe(true);
+  });
+});
+
+describe('lag fairness and pause limits', () => {
+  const slowStart = () => deriveRules({ ...CONFIG, countdownSeconds: 1.2 });
+
+  async function windupWith(hostLag: number, guestLag: number) {
+    await start({ rulesFor: slowStart });
+    const host = new Client(hostLag);
+    const { code } = await host.ok('create', { variant: 'classic' });
+    const guest = new Client(guestLag);
+    await guest.ok('join', { code });
+    await until(() => host.snap?.s.phase === 'playing' && guest.snap?.s.phase === 'playing');
+    await sleep(50);
+    expect(guest.snap!.windup).toBe(host.snap!.windup);
+    return { host, guest };
+  }
+
+  it('two quick players: the wind-up stays 200 ms', async () => {
+    const { host } = await windupWith(0, 0);
+    expect(host.snap!.windup).toBe(12);
+    expect(host.room!.slow).toEqual([false, false]);
+  });
+
+  it("the slower player's round trip beyond 100 ms is added, the same for both", async () => {
+    const { host, guest } = await windupWith(0, 180);
+    // 80 ms more: 17 ticks, give or take timer noise
+    expect(host.snap!.windup).toBeGreaterThanOrEqual(16);
+    expect(host.snap!.windup).toBeLessThanOrEqual(19);
+    // and a throw really takes that long to leave the hand
+    host.play(true);
+    await until(() => guest.snap!.s.players[0].arm === 'windup');
+    expect(guest.snap!.s.players[0].armDur).toBe(host.snap!.windup);
+  }, 10_000);
+
+  it('at most 200 ms more, and a ping over 250 ms is flagged', async () => {
+    const { host, guest } = await windupWith(400, 0);
+    expect(host.snap!.windup).toBe(24);
+    await until(() => guest.room?.slow[0]);
+    expect(guest.room!.slow).toEqual([true, false]);
+  }, 10_000);
+
+  it('three pauses are allowed; the fourth disconnection forfeits', async () => {
+    await start({ graceMs: 3000, resumeMs: 30, rulesFor: () => deriveRules({ ...CONFIG, countdownSeconds: 0.1 }) });
+    const { host, guest, made, joined } = await pair();
+    await until(() => host.snap?.s.phase === 'playing');
+    let current = guest;
+    for (let i = 0; i < 3; i++) {
+      current.close();
+      await until(() => host.room?.phase === 'paused');
+      current = new Client();
+      await current.ok('rejoin', { code: made.code, token: joined.token });
+      await until(() => host.room?.phase === 'match');
+    }
+    current.close();
+    await until(() => host.room?.phase === 'over', 500);
+    expect(host.room!.forfeit).toBe(true);
+    expect(host.snap!.s.matchWinner).toBe(0);
+  });
+});
+
+describe('serving the built web app', () => {
+  it('serves only what is in the build folder', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'gursha-'));
+    const dist = join(root, 'dist');
+    mkdirSync(join(dist, 'assets'), { recursive: true });
+    writeFileSync(join(dist, 'index.html'), '<meta content="__ORIGIN__/og.png">');
+    writeFileSync(join(dist, 'assets', 'a.js'), 'built');
+    writeFileSync(join(dist, 'assets', 'a.js.map'), 'SECRET');
+    writeFileSync(join(root, 'source.ts'), 'SECRET');
+    await start({ staticDir: dist });
+    const get = async (path: string) => {
+      const r = await fetch(`http://127.0.0.1:${server.port}${path}`);
+      return { status: r.status, body: await r.text() };
+    };
+    expect(await get('/assets/a.js')).toEqual({ status: 200, body: 'built' });
+    expect(await get('/r/ABCDEF')).toEqual({ status: 200, body: `<meta content="http://127.0.0.1:${server.port}/og.png">` });
+    for (const path of ['/assets/a.js.map', '/source.ts', '/..%2fsource.ts', '/%2e%2e/source.ts', '/src/main.tsx', '/package.json']) {
+      const r = await get(path);
+      expect(r.status, path).toBe(404);
+      expect(r.body).not.toContain('SECRET');
+    }
+    expect((await get('/health')).body).toBe('ok');
+    rmSync(root, { recursive: true });
   });
 });

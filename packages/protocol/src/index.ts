@@ -13,6 +13,17 @@ export const GRACE_MS = 10_000;
 export const BUDGET_MS = 20_000;
 /** Countdown before play goes on after a disconnection. */
 export const RESUME_MS = 3_000;
+/** Disconnections a player may have in one match. The next one is a forfeit. */
+export const MAX_PAUSES = 3;
+/** Ping above this is shown as a slow connection. */
+export const SLOW_MS = 250;
+
+/**
+ * Lag fairness: a slower connection sees a throw later, so the wind-up gets longer by the slower player's
+ * round trip beyond 100 ms, up to 200 ms more. The same for both players, fixed for a round.
+ */
+export const extraWindupMs = (rttMs: number): number => Math.min(200, Math.max(0, rttMs - 100));
+
 /** A snapshot every 2 ticks: 30 a second. */
 export const SNAPSHOT_EVERY = 2;
 
@@ -39,6 +50,8 @@ export interface RoomInfo {
   rematch: [boolean, boolean];
   /** The match was decided because a player did not come back. */
   forfeit: boolean;
+  /** Their ping is above SLOW_MS. */
+  slow: [boolean, boolean];
 }
 
 export interface Snapshot {
@@ -47,6 +60,8 @@ export interface Snapshot {
   events: GameEvent[];
   /** The last input of yours that the server has used. */
   ack: number;
+  /** This round's wind-up in ticks. */
+  windup: number;
 }
 
 export type Fail = 'notFound' | 'full' | 'badRequest' | 'busy';
@@ -85,6 +100,8 @@ export interface ServerToClient {
   room(info: RoomInfo): void;
   snap(snap: Snapshot): void;
   closed(msg: { reason: CloseReason }): void;
+  /** Answer at once: how the server measures each player's ping. */
+  probe(ack: () => void): void;
 }
 
 export { DelayLine } from './delay';
