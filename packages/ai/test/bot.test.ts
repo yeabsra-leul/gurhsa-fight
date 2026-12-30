@@ -84,7 +84,7 @@ describe('computer player', () => {
   });
 
   it('pounces on an opening: it lets go early when it sees the opponent pulling an arm back', () => {
-    const keen: BotParams = { ...PARAMS.hard, delayTicks: 0, punish: 1, patience: 0, jab: 0, greed: [1, 1] };
+    const keen: BotParams = { ...PARAMS.hard, delayTicks: 0, punish: 1, jab: 0, greed: [1, 1] };
     const bot = new Bot(keen, 1, 0);
     const s = playState();
     const hold = () => {

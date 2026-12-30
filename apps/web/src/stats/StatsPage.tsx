@@ -1,5 +1,6 @@
 // Dev-only page at /stats. Deliberately plain, and does not load the game's stylesheet (it locks scrolling).
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
+import { copyText } from '../shared/copy';
 import { LEVELS, LEVEL_INFO, VARIANT_IDS, VARIANT_INFO } from '../game/prefs';
 import { loadRecords, totals, type MatchRecord, type Totals } from './record';
 
@@ -61,25 +62,10 @@ function Section({ title, t }: { title: string; t: Totals }) {
   );
 }
 
-/** Puts text on the clipboard. The async API needs https or localhost, so a phone on the LAN uses the old way. */
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement('textarea');
-    area.value = text;
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand('copy');
-    area.remove();
-    return ok;
-  }
-}
-
 export function StatsPage() {
   const [records] = useState<MatchRecord[]>(() => loadRecords());
   const [status, setStatus] = useState('');
+  const copyBox = useRef<HTMLDivElement>(null);
   const groups = VARIANT_IDS.flatMap((v) =>
     LEVELS.map((l) => ({ label: `${VARIANT_INFO[v].name} · ${LEVEL_INFO[l]}`, t: totals(records.filter((r) => r.variant === v && r.difficulty === l)) })),
   ).filter((g) => g.t.matches > 0);
@@ -88,11 +74,15 @@ export function StatsPage() {
       <h1>Gursha Fight stats (this browser)</h1>
       <button
         style={{ font: 'inherit', padding: '8px 20px' }}
-        onClick={async () => setStatus((await copy(JSON.stringify({ totals: totals(records), matches: records }))) ? 'Copied' : 'Copy failed')}
+        onClick={async () => {
+          const ok = await copyText(JSON.stringify({ totals: totals(records), matches: records }), copyBox.current!);
+          setStatus(ok ? 'Copied' : 'Could not copy: select the text below and copy it');
+        }}
       >
         Copy
       </button>{' '}
       <span aria-live="polite">{status}</span>
+      <div ref={copyBox} />
       {records.length === 0 ? (
         <p>No matches recorded yet.</p>
       ) : (

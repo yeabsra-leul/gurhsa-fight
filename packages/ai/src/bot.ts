@@ -28,14 +28,12 @@ export interface BotParams {
   jab: number;
   /** Chance per gursha that it throws at once when it sees an opening: the opponent chewing or pulling its arm back. */
   punish: number;
-  /** Chance per gursha that it sits on the charge and waits for such an opening (usually after a miss). */
-  patience: number;
 }
 
 export const PARAMS: Record<Level, BotParams> = {
-  easy: { delayTicks: 30, dodgeChance: 0.1, dodgeDistance: 45, aimError: 50, thinkSeconds: [0.6, 1.3], distraction: 0.3, greed: [0.15, 0.8], alignFrac: 1.8, blunder: 0.12, jab: 0, punish: 0, patience: 0 },
-  medium: { delayTicks: 20, dodgeChance: 0.45, dodgeDistance: 62, aimError: 24, thinkSeconds: [0.3, 0.8], distraction: 0.15, greed: [0.4, 1.0], alignFrac: 1.0, blunder: 0.04, jab: 0, punish: 0, patience: 0 },
-  hard: { delayTicks: 14, dodgeChance: 0.65, dodgeDistance: 68, aimError: 20, thinkSeconds: [0.15, 0.4], distraction: 0.05, greed: [0.5, 1.0], alignFrac: 1.0, blunder: 0, jab: 0.25, punish: 0.85, patience: 0.3 },
+  easy: { delayTicks: 30, dodgeChance: 0.1, dodgeDistance: 45, aimError: 50, thinkSeconds: [0.6, 1.3], distraction: 0.3, greed: [0.15, 0.8], alignFrac: 1.8, blunder: 0.12, jab: 0, punish: 0 },
+  medium: { delayTicks: 20, dodgeChance: 0.45, dodgeDistance: 62, aimError: 24, thinkSeconds: [0.3, 0.8], distraction: 0.15, greed: [0.4, 1.0], alignFrac: 1.0, blunder: 0.04, jab: 0, punish: 0 },
+  hard: { delayTicks: 14, dodgeChance: 0.65, dodgeDistance: 68, aimError: 20, thinkSeconds: [0.15, 0.4], distraction: 0.05, greed: [0.5, 1.0], alignFrac: 1.0, blunder: 0, jab: 0.25, punish: 0.85 },
 };
 
 const NEUTRAL: PlayerInput = { move: 0, targetY: null, hold: false };
@@ -57,7 +55,6 @@ export class Bot {
   private want = 0;
   private wantSpill = false;
   private punishing = false;
-  private patient = false;
 
   constructor(
     level: Level | BotParams,
@@ -140,14 +137,13 @@ export class Bot {
       const share = jab ? this.rng.range(r.minSize, 0.4) : frac;
       this.want = this.wantSpill ? r.overchargeTicks + 5 : Math.max(r.minChargeTicks, Math.round(share * r.chargeFullTicks));
       this.punishing = this.p.punish > 0 && this.rng.chance(this.p.punish);
-      this.patient = this.p.patience > 0 && this.rng.chance(this.p.patience);
       hold = true;
     } else {
       hold = true;
       const tol = r.hitBaseTolerance + r.hitSizeTolerance * size;
       const aligned = Math.abs(mine.y - opp.y) < tol * this.p.alignFrac;
       const limit = r.overchargeTicks - 6;
-      const ready = !this.patient && mine.charge >= this.want;
+      const ready = mine.charge >= this.want;
       const pounce = this.punishing && opening && mine.charge >= r.minChargeTicks;
       if (!this.wantSpill && (((ready || pounce) && aligned) || mine.charge >= limit)) {
         hold = false;
