@@ -1,4 +1,5 @@
 // The screen of a running game: header with the belly bars, the canvas, and whatever lies on top of it.
+import type { VariantId } from '@gursha/core';
 import type { ReactNode, RefObject } from 'react';
 import './game.css';
 import type { Hud, Names } from './hud';
@@ -37,6 +38,7 @@ interface Props {
   names: Names;
   /** Text after the round number. */
   subtitle: string;
+  variant: VariantId;
   help: string;
   /** Replaces the HUD's banner when set. */
   banner?: string;
@@ -49,7 +51,7 @@ interface Props {
   overlay?: ReactNode;
 }
 
-export function GameView({ refs, hud, me, names, subtitle, help, banner, big, button, overlay, footerExtra, slow }: Props) {
+export function GameView({ refs, hud, me, names, variant, subtitle, help, banner, big, button, overlay, footerExtra, slow }: Props) {
   const playing = hud.screen === 'play' || hud.screen === 'debug';
   const name = (i: 0 | 1) => (
     <span>
@@ -60,7 +62,7 @@ export function GameView({ refs, hud, me, names, subtitle, help, banner, big, bu
   const text = banner || hud.banner;
   const count = big || hud.big;
   return (
-    <div className="game">
+    <div className={`game mode-${variant}`}>
       <header>
         <div className="l">
           <div className="who">

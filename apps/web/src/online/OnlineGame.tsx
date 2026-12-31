@@ -85,12 +85,13 @@ export function OnlineGame({ session, view, onHome }: { session: OnlineSession; 
       hud={hud}
       me={me}
       names={names}
+      variant={view.variant}
       subtitle={`Online · ${VARIANT_INFO[view.variant].name}`}
       help={HELP}
       footerExtra={__TOOLS__ ? <NetControls session={session} /> : null}
       slow={room.slow}
       big={resuming ? String(Math.max(1, Math.ceil(room.resumeLeftMs / 1000))) : undefined}
-      banner={resuming ? 'Get ready' : first ? (me === 0 ? 'Your friend joined!' : 'You are on the right') : undefined}
+      banner={resuming ? 'Get ready' : first ? VARIANT_INFO[view.variant].hint || (me === 0 ? 'Your friend joined!' : 'You are on the right') : undefined}
       overlay={overlay}
       button={
         overlay ? null : (

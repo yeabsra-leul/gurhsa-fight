@@ -43,6 +43,21 @@ export interface GameConfig {
   clashMinTravel: number; // BOTH arms must have travelled at least this far
   clashTolerance: number; // |dy| < this
 
+  // Mode rules. A period or duration of 0 turns one off.
+  /** Spicy: a fed mouth burns this long. It sways, moves faster and charges twice as fast. */
+  burnSeconds: number;
+  burnSpeed: number;
+  burnSway: number; // y units each way
+  /** Holiday: an egg floats up and down in the middle. A gursha that passes through it is worth more. */
+  eggPeriodSeconds: number;
+  eggTolerance: number;
+  eggBonus: number;
+  /** Grandma: she looks in now and then. Anyone charging while she does is fed by her. */
+  watchPeriodSeconds: number;
+  watchWarnSeconds: number;
+  watchSeconds: number;
+  scoldBelly: number;
+
   // Match
   bellyMax: number;
   winsNeeded: number; // best of 3
@@ -84,6 +99,17 @@ export const CONFIG: GameConfig = {
   clashMinTravel: 0.15,
   clashTolerance: 48,
 
+  burnSeconds: 0,
+  burnSpeed: 1.6,
+  burnSway: 22,
+  eggPeriodSeconds: 0,
+  eggTolerance: 36,
+  eggBonus: 2,
+  watchPeriodSeconds: 0,
+  watchWarnSeconds: 0.8,
+  watchSeconds: 0.9,
+  scoldBelly: 10,
+
   bellyMax: 100,
   winsNeeded: 2,
   countdownSeconds: 3,
@@ -118,6 +144,16 @@ export interface Rules {
   clashCombinedTravel: number;
   clashMinTravel: number;
   clashTolerance: number;
+  burnTicks: number;
+  burnSpeed: number;
+  burnSway: number;
+  eggPeriodTicks: number;
+  eggTolerance: number;
+  eggBonus: number;
+  watchPeriodTicks: number;
+  watchWarnTicks: number;
+  watchTicks: number;
+  scoldBelly: number;
   bellyMax: number;
   winsNeeded: number;
   /** Whole ticks the arm takes to reach the target for a gursha of this size. */
@@ -153,6 +189,16 @@ export function deriveRules(c: GameConfig): Rules {
     clashCombinedTravel: c.clashCombinedTravel,
     clashMinTravel: c.clashMinTravel,
     clashTolerance: c.clashTolerance,
+    burnTicks: ticks(c.burnSeconds),
+    burnSpeed: c.burnSpeed,
+    burnSway: c.burnSway,
+    eggPeriodTicks: ticks(c.eggPeriodSeconds),
+    eggTolerance: c.eggTolerance,
+    eggBonus: c.eggBonus,
+    watchPeriodTicks: ticks(c.watchPeriodSeconds),
+    watchWarnTicks: ticks(c.watchWarnSeconds),
+    watchTicks: ticks(c.watchSeconds),
+    scoldBelly: c.scoldBelly,
     bellyMax: c.bellyMax,
     winsNeeded: c.winsNeeded,
     outTicks: (size) => Math.max(1, ticks(c.travelBaseSeconds + c.travelSizeSeconds * size)),
@@ -167,9 +213,9 @@ export const RULES: Rules = deriveRules(CONFIG);
  */
 export const VARIANTS = {
   classic: {},
-  quick: { bellyMax: 60 },
-  feast: { bellyMax: 160 },
-  grandma: { chargeFullSeconds: 1.0, overchargeSeconds: 1.4 },
+  spicy: { burnSeconds: 3.5, bellyMax: 90 },
+  holiday: { eggPeriodSeconds: 3.2, bellyMax: 130 },
+  grandma: { watchPeriodSeconds: 5 },
 } as const satisfies Record<string, Partial<GameConfig>>;
 
 export type VariantId = keyof typeof VARIANTS;

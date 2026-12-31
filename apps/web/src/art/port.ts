@@ -17,6 +17,8 @@ export interface PlayerView {
   belly: number;
   chew: number; // seconds left
   mess: number; // seconds left
+  burn: number; // seconds left
+  golden: boolean;
   say: string;
   sayT: number;
 }
@@ -49,6 +51,8 @@ export function viewOf(p: PlayerState, i: 0 | 1, say = '', k = 1, rules: Rules =
     belly: (p.belly * 100) / rules.bellyMax, // the art's belly runs 0..100 whatever the variant
     chew: p.chew / TPS,
     mess: p.mess / TPS,
+    burn: p.burn / TPS,
+    golden: p.golden,
     say,
     sayT: say ? 99 : 0,
   };
@@ -63,6 +67,8 @@ let W = 520;
 let top = 0;
 let time = 0;
 let P: [PlayerView, PlayerView];
+let theme: Theme = 'classic';
+let grandma: 'away' | 'warn' | 'watch' = 'away';
 
 /** Where player i sits, and where their hand is at arm extension e: shared with the game's layout maths. */
 export const playerX = (W: number, i: number) => W / 2 + (i ? 1 : -1) * Math.min(W * 0.34, 350);
@@ -114,7 +120,7 @@ function food(x: number, y: number, r: number) {
     [0.5, 0, 0.5],
   ];
   for (const [a, b, q] of lumps) ell(a * r, b * r, q * r + 3, q * r + 3, INK, 0);
-  for (const [a, b, q] of lumps) ell(a * r, b * r, q * r - 1.5, q * r - 1.5, '#c9301c', 0);
+  for (const [a, b, q] of lumps) ell(a * r, b * r, q * r - 1.5, q * r - 1.5, theme === 'spicy' ? '#8f0f06' : '#c9301c', 0);
   ell(0.82 * r, -0.36 * r, 0.17 * r, 0.13 * r, '#f0b429', 0);
   ell(0.98 * r, 0.16 * r, 0.14 * r, 0.12 * r, '#f0b429', 0);
   ell(0.72 * r, 0.5 * r, 0.2 * r, 0.1 * r, '#4d8b31', 0);
@@ -253,70 +259,205 @@ function drawHand(x: number, y: number, s: number, skin: string, sh: string, pos
   c.restore();
 }
 
-function room() {
-  c.fillStyle = '#12766d';
-  c.fillRect(0, -top, W, 600 + top);
-  c.fillStyle = '#0f675f';
-  for (let x = (W / 2) % 90 - 90; x < W; x += 90) c.fillRect(x, -top, 45, 600 + top);
-  // window
-  const m = W / 2;
-  path('#ffd66b', () => c.roundRect(m - 72, 40, 144, 150, [72, 72, 8, 8]), 6);
-  c.save();
-  c.beginPath();
-  c.roundRect(m - 69, 43, 138, 144, [69, 69, 6, 6]);
-  c.clip();
-  ell(m + 22, 104, 24, 24, '#fff3c4', 0);
-  path(
-    '#d9793b',
-    () => {
+/** Each mode's wall, wall stripe, floor and floor pattern. */
+const PALETTE: Record<Theme, [string, string, string, string]> = {
+  classic: ['#12766d', '#0f675f', '#b5382b', '#93281f'],
+  spicy: ['#7a1810', '#66120c', '#3d1a14', '#5a2117'],
+  holiday: ['#1d2a5e', '#182350', '#3f7a34', '#346a2b'],
+  grandma: ['#a8713f', '#976235', '#6b4a63', '#573a51'],
+};
+
+const triangle = (f: string, x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, st = 3) =>
+  path(f, () => {
+    c.moveTo(x1, y1);
+    c.lineTo(x2, y2);
+    c.lineTo(x3, y3);
+    c.closePath();
+  }, st);
+
+function flame(x: number, y: number, h: number, phase: number) {
+  const sway = Math.sin(time * 9 + phase) * h * 0.14;
+  for (const [k, q] of [['#e8452c', 1], ['#ff9a2e', 0.68], ['#ffe27a', 0.36]] as [string, number][]) {
+    const w = h * 0.34 * q;
+    path(k, () => {
+      c.moveTo(x - w, y);
+      c.quadraticCurveTo(x - w * 1.2, y - h * q * 0.5, x + sway * q, y - h * q);
+      c.quadraticCurveTo(x + w * 1.2, y - h * q * 0.5, x + w, y);
+      c.quadraticCurveTo(x, y + w * 0.7, x - w, y);
+    }, q === 1 ? 3 : 0);
+  }
+}
+
+/** What is outside the window. Clipped to it. */
+function view(m: number) {
+  if (theme === 'classic') {
+    ell(m + 22, 104, 24, 24, '#fff3c4', 0);
+    path('#d9793b', () => {
       c.moveTo(m - 80, 190);
       c.lineTo(m - 80, 150);
       c.lineTo(m - 45, 128);
       c.lineTo(m - 15, 130);
       c.quadraticCurveTo(m + 20, 165, m + 80, 140);
       c.lineTo(m + 80, 190);
-    },
-    0,
-  );
+    }, 0);
+  } else if (theme === 'spicy') {
+    // the pot on the fire, steaming
+    for (let n = -2; n <= 2; n++) flame(m + n * 22, 192, 34 + Math.sin(time * 7 + n * 2) * 8, n);
+    path('#2b1210', () => c.roundRect(m - 42, 122, 84, 46, [6, 6, 34, 34]), 4);
+    ell(m, 122, 46, 10, '#8f0f06', 4);
+    for (let n = 0; n < 3; n++) {
+      const t = (time * 0.6 + n / 3) % 1;
+      c.globalAlpha = 0.5 * (1 - t);
+      ell(m - 22 + n * 22 + Math.sin(time * 3 + n) * 7, 112 - t * 64, 9 + t * 12, 9 + t * 10, '#fff6df', 0);
+      c.globalAlpha = 1;
+    }
+  } else if (theme === 'holiday') {
+    // the bonfire under the stars
+    for (const [x, y] of [[-48, 68], [-20, 92], [30, 62], [52, 100], [8, 52], [-55, 112]] as [number, number][])
+      ell(m + x, y, 2 + Math.sin(time * 4 + x), 2 + Math.sin(time * 4 + x), '#fff3c4', 0);
+    for (const n of [-2, -1, 0, 1, 2]) triangle('#6b3f1f', m + n * 17 - 5, 188, m + n * 3, 112, m + n * 17 + 5, 188);
+    for (const n of [-1, 1, 0]) flame(m + n * 20, 168 - (n ? 0 : 14), n ? 46 : 70, n);
+  } else {
+    // grandma's garden
+    ell(m - 50, 196, 70, 46, '#5d8a3a', 3);
+    ell(m + 54, 200, 72, 56, '#4d7830', 3);
+  }
+}
+
+function grandmaHead(m: number) {
+  if (theme !== 'grandma' || grandma === 'away') return;
+  const watch = grandma === 'watch';
+  // she comes up from the sill: first the top of her head, then all of her
+  const y = watch ? 120 : 172;
+  path('#fff6df', () => {
+    c.moveTo(m - 70, 200);
+    c.quadraticCurveTo(m - 66, y - 66, m, y - 68);
+    c.quadraticCurveTo(m + 66, y - 66, m + 70, 200);
+    c.closePath();
+  }, 4);
+  ell(m, y, 40, 46, '#8a5230', 4);
+  ell(m, y - 34, 36, 16, '#d9d4cc', 3);
+  for (const s of [-1, 1]) {
+    ell(m + s * 16, y - 6, 12, 12, '#fff', 4);
+    ell(m + s * 16, y - 5, watch ? 5 : 3, watch ? 6 : 3, INK, 0);
+    path('', () => {
+      c.moveTo(m + s * 30, y - 28);
+      c.lineTo(m + s * 5, y - (watch ? 19 : 26));
+    }, 5);
+  }
+  path('', () => {
+    c.moveTo(m - 4, y - 8);
+    c.lineTo(m + 4, y - 8);
+  }, 4);
+  if (watch) ell(m, y + 22, 13, 9 + Math.sin(time * 22) * 4, '#5a100e', 4);
+  else path('', () => c.arc(m, y + 30, 10, 3.6, 5.8), 4);
+}
+
+/** Hangings along the top of the wall, clear of the window. */
+function hangings(m: number) {
+  if (theme === 'classic' || theme === 'grandma') {
+    for (const s of [-1, 1]) {
+      const x = m + s * Math.min(W * 0.34, 350);
+      if (theme === 'classic')
+        for (const [r, k] of [[44, '#e8452c'], [33, '#ffc72e'], [22, '#fff6df'], [11, '#e8452c']] as [number, string][]) ell(x, 66, r, r, k, 3);
+      else {
+        // framed family photos
+        path('#ffc72e', () => c.roundRect(x - 36, 26, 72, 84, 8), 4);
+        path('#fff6df', () => c.roundRect(x - 26, 36, 52, 64, 4), 3);
+        ell(x, 62, 13, 15, '#8a5230', 3);
+        path('#12766d', () => c.roundRect(x - 18, 76, 36, 24, [14, 14, 0, 0]), 3);
+      }
+    }
+    return;
+  }
+  const sag = (x: number) => 16 + Math.abs(Math.sin((x / 150) * Math.PI)) * 22;
+  path('', () => {
+    for (let x = 0; x <= W; x += 10) c.lineTo(x, sag(x));
+  }, 3);
+  for (let x = 14, n = 0; x < W; x += 30, n++) {
+    const y = sag(x);
+    if (theme === 'holiday') triangle(['#e8452c', '#ffc72e', '#4d8b31'][n % 3]!, x - 12, y, x + 12, y, x, y + 28);
+    else
+      path(n % 3 ? '#d2381f' : '#ff7a1f', () => {
+        c.moveTo(x - 6, y + 4);
+        c.quadraticCurveTo(x + 14, y + 18, x - 2, y + 44);
+        c.quadraticCurveTo(x - 12, y + 20, x - 6, y + 4);
+      }, 3);
+  }
+}
+
+function room() {
+  const [wall, stripe, floor, weave] = PALETTE[theme];
+  c.fillStyle = wall;
+  c.fillRect(0, -top, W, 600 + top);
+  c.fillStyle = stripe;
+  for (let x = (W / 2) % 90 - 90; x < W; x += 90) c.fillRect(x, -top, 45, 600 + top);
+  // window
+  const m = W / 2;
+  const sky = { classic: '#ffd66b', spicy: '#ff8a3d', holiday: '#0b1233', grandma: '#bfe3ef' }[theme];
+  path(sky, () => c.roundRect(m - 72, 40, 144, 150, [72, 72, 8, 8]), 6);
+  c.save();
+  c.beginPath();
+  c.roundRect(m - 69, 43, 138, 144, [69, 69, 6, 6]);
+  c.clip();
+  view(m);
+  grandmaHead(m);
   c.restore();
-  path(
-    '',
-    () => {
+  if (theme !== 'grandma' || grandma === 'away')
+    path('', () => {
       c.moveTo(m, 40);
       c.lineTo(m, 190);
       c.moveTo(m - 72, 120);
       c.lineTo(m + 72, 120);
-    },
-    5,
-  );
-  // woven plates on the wall
-  for (const s of [-1, 1]) {
-    const x = m + s * Math.min(W * 0.34, 350),
-      y = 66;
-    (
-      [
-        [44, '#e8452c'],
-        [33, '#ffc72e'],
-        [22, '#fff6df'],
-        [11, '#e8452c'],
-      ] as [number, string][]
-    ).forEach(([r, k]) => ell(x, y, r, r, k, 3));
-  }
-  c.fillStyle = '#b5382b';
+    }, 5);
+  hangings(m);
+  c.fillStyle = floor;
   c.fillRect(0, 500, W, 100);
-  c.fillStyle = '#93281f';
+  c.fillStyle = weave;
   for (let x = (W / 2) % 80 - 80; x < W; x += 80)
-    path(
-      '#93281f',
-      () => {
-        c.moveTo(x, 600);
-        c.lineTo(x + 40, 515);
-        c.lineTo(x + 80, 600);
-      },
-      0,
-    );
+    path(weave, () => {
+      c.moveTo(x, 600);
+      c.lineTo(x + 40, 515);
+      c.lineTo(x + 80, 600);
+    }, 0);
+  if (theme === 'holiday')
+    for (let x = 18, n = 0; x < W; x += 47, n++) {
+      const y = 520 + ((n * 29) % 60);
+      for (let p = 0; p < 6; p++) ell(x + Math.cos(p) * 6, y + Math.sin(p) * 6, 4.5, 4.5, '#ffd21f', 0);
+      ell(x, y, 3.5, 3.5, '#c9601c', 0);
+    }
   c.fillStyle = INK;
   c.fillRect(0, 496, W, 5);
+}
+
+/** The golden egg of the holiday dish, floating between the two. */
+function goldenEgg(y: number) {
+  const x = W / 2,
+    pulse = Math.sin(time * 6) * 3;
+  c.globalAlpha = 0.3;
+  ell(x, y, 36 + pulse, 36 + pulse, '#ffe27a', 0);
+  c.globalAlpha = 1;
+  ell(x, y, 17, 22, '#ffc72e', 4);
+  ell(x - 6, y - 8, 4, 7, '#fff6df', 0);
+}
+
+/** Grandma's mood, over everything. */
+function warning() {
+  if (grandma === 'away') return;
+  const watch = grandma === 'watch';
+  if (watch) {
+    c.fillStyle = '#e8452c2e';
+    c.fillRect(0, -top, W, 600 + top);
+  }
+  c.font = '900 34px "Lilita One",Nunito,sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineWidth = 7;
+  c.strokeStyle = INK;
+  c.fillStyle = watch ? '#ff6a4d' : '#ffc72e';
+  const text = watch ? 'HANDS OFF!' : 'Grandma’s coming…';
+  c.strokeText(text, W / 2, 222);
+  c.fillText(text, W / 2, 222);
 }
 
 function mesob() {
@@ -509,6 +650,21 @@ function body(i: number) {
   }
 }
 
+/** A mouth on fire: flames and steaming ears. */
+function burning(i: number) {
+  const p = P[i]!;
+  if (p.burn <= 0) return;
+  const x = px(i) + p.s * 20,
+    y = p.y + 4;
+  c.globalAlpha = Math.min(1, p.burn);
+  for (let n = 0; n < 3; n++) flame(x + p.s * (14 + n * 13), y + 8 - n * 5, 26 + n * 6, i + n * 2);
+  for (let n = 0; n < 3; n++) {
+    const t = (time * 1.6 + n / 3) % 1;
+    ell(x - p.s * (66 + t * 30), y - 30 - t * 46, 6 + t * 9, 6 + t * 8, '#fff6df', 0);
+  }
+  c.globalAlpha = 1;
+}
+
 function arm(i: number) {
   const p = P[i]!,
     x = px(i),
@@ -549,6 +705,11 @@ function arm(i: number) {
     c.stroke();
     c.setLineDash([]);
   }
+  if (p.golden && p.arm) {
+    c.globalAlpha = 0.55;
+    ell(X + p.s * (r + 17), Y, r * 1.7, r * 1.5, '#ffe27a', 0);
+    c.globalAlpha = 1;
+  }
   drawHand(X, Y, p.s, skin, i ? '#6f3f23' : '#875230', hold ? 'hold' : p.arm === 'back' ? 'open' : 'rest', r, wob);
 }
 
@@ -581,7 +742,13 @@ export interface SceneOpts {
   time: number;
   /** Crumbs, drawn over the arms (the prototype's particles). */
   bits?: Bit[];
+  theme?: Theme;
+  /** Height of the floating egg, if there is one. */
+  egg?: number | null;
+  grandma?: 'away' | 'warn' | 'watch';
 }
+
+export type Theme = 'classic' | 'spicy' | 'holiday' | 'grandma';
 
 export interface Bit {
   x: number;
@@ -597,12 +764,18 @@ export function drawScene(ctx: CanvasRenderingContext2D, views: [PlayerView, Pla
   top = o.top ?? 0;
   time = o.time;
   P = views;
+  theme = o.theme ?? 'classic';
+  grandma = o.grandma ?? 'away';
   room();
   body(0);
   body(1);
   mesob();
   arm(0);
   arm(1);
+  burning(0);
+  burning(1);
+  if (o.egg != null) goldenEgg(o.egg);
+  warning();
   for (const b of o.bits ?? []) ell(b.x, b.y, b.r, b.r * 0.8, b.k, 2);
   bubble(0);
   bubble(1);

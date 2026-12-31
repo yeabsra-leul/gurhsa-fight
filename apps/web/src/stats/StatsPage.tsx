@@ -104,7 +104,7 @@ export function StatsPage() {
               <Section title="Online" t={totals(online)} them="Friend" />
               <Table
                 columns={['Online match', 'Game', 'Winner', 'Average delay']}
-                rows={online.map((r) => [new Date(r.at).toLocaleString(), VARIANT_INFO[r.variant].name, r.winner === 'human' ? 'You' : r.winner ? 'Friend' : 'Unfinished', r.online?.pingMs == null ? '–' : `${r.online.pingMs} ms`])}
+                rows={online.map((r) => [new Date(r.at).toLocaleString(), VARIANT_INFO[r.variant]?.name ?? r.variant, r.winner === 'human' ? 'You' : r.winner ? 'Friend' : 'Unfinished', r.online?.pingMs == null ? '–' : `${r.online.pingMs} ms`])}
               />
               <p>Average delay over all online matches: {pings.length ? `${mean(pings, 0)} ms round trip` : '–'}.</p>
             </>

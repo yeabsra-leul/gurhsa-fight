@@ -11,8 +11,8 @@ function memory() {
 describe('match stats', () => {
   it('records a whole match, each side separately, and saves it once', () => {
     const store = memory();
-    const rec = new MatchRecorder({ variant: 'quick', difficulty: 'hard' }, (r) => saveRecord(r, store));
-    const rules = rulesForVariant('quick');
+    const rec = new MatchRecorder({ variant: 'spicy', difficulty: 'hard' }, (r) => saveRecord(r, store));
+    const rules = rulesForVariant('spicy');
     const bots = [new Bot('easy', 1, 0, rules), new Bot('hard', 2, 1, rules)] as const;
     let s = createInitialState(5, rules);
     const throws = [0, 0];
@@ -26,7 +26,7 @@ describe('match stats', () => {
     const all = loadRecords(store);
     expect(all).toHaveLength(1);
     const m = all[0]!;
-    expect(m).toMatchObject({ variant: 'quick', difficulty: 'hard', winner: s.matchWinner === 0 ? 'human' : 'computer' });
+    expect(m).toMatchObject({ variant: 'spicy', difficulty: 'hard', winner: s.matchWinner === 0 ? 'human' : 'computer' });
     expect(m.rounds).toHaveLength(s.wins[0] + s.wins[1]);
     expect(m.rounds.every((x) => x > 0 && x < 300)).toBe(true);
     expect([m.human.sizes.length, m.computer.sizes.length]).toEqual(throws);

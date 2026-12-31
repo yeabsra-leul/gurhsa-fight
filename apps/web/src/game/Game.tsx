@@ -58,6 +58,8 @@ export function Game({ name, difficulty, variant, onHome, homeLabel = 'Home' }: 
       hud={hud}
       me={0}
       names={names}
+      variant={variant}
+      banner={hud.round === 1 && hud.big !== '' && hud.big !== 'GO!' ? VARIANT_INFO[variant].hint : undefined}
       subtitle={`${LEVEL_INFO[difficulty]} · ${VARIANT_INFO[variant].name}`}
       help={SOLO_HELP}
       overlay={overlay}

@@ -1,4 +1,4 @@
-import { RULES, type GameState, type PlayerInput, type PlayerState, type Rules } from '@gursha/core';
+import { RULES, grandmaAt, type GameState, type PlayerInput, type PlayerState, type Rules } from '@gursha/core';
 import { Rng } from './rng';
 
 export type Level = 'easy' | 'medium' | 'hard';
@@ -28,12 +28,14 @@ export interface BotParams {
   jab: number;
   /** Chance per gursha that it throws at once when it sees an opening: the opponent chewing or pulling its arm back. */
   punish: number;
+  /** Chance each time Grandma looks in that it stops charging for her. */
+  minds: number;
 }
 
 export const PARAMS: Record<Level, BotParams> = {
-  easy: { delayTicks: 30, dodgeChance: 0.1, dodgeDistance: 45, aimError: 50, thinkSeconds: [0.6, 1.3], distraction: 0.3, greed: [0.15, 0.8], alignFrac: 1.8, blunder: 0.12, jab: 0, punish: 0 },
-  medium: { delayTicks: 20, dodgeChance: 0.45, dodgeDistance: 62, aimError: 24, thinkSeconds: [0.3, 0.8], distraction: 0.15, greed: [0.4, 1.0], alignFrac: 1.0, blunder: 0.04, jab: 0, punish: 0 },
-  hard: { delayTicks: 14, dodgeChance: 0.65, dodgeDistance: 68, aimError: 20, thinkSeconds: [0.15, 0.4], distraction: 0.05, greed: [0.5, 1.0], alignFrac: 1.0, blunder: 0, jab: 0.25, punish: 0.85 },
+  easy: { delayTicks: 30, dodgeChance: 0.1, dodgeDistance: 45, aimError: 50, thinkSeconds: [0.6, 1.3], distraction: 0.3, greed: [0.15, 0.8], alignFrac: 1.8, blunder: 0.12, jab: 0, punish: 0, minds: 0.5 },
+  medium: { delayTicks: 20, dodgeChance: 0.45, dodgeDistance: 62, aimError: 24, thinkSeconds: [0.3, 0.8], distraction: 0.15, greed: [0.4, 1.0], alignFrac: 1.0, blunder: 0.04, jab: 0, punish: 0, minds: 0.8 },
+  hard: { delayTicks: 14, dodgeChance: 0.65, dodgeDistance: 68, aimError: 20, thinkSeconds: [0.15, 0.4], distraction: 0.05, greed: [0.5, 1.0], alignFrac: 1.0, blunder: 0, jab: 0.25, punish: 0.85, minds: 0.97 },
 };
 
 const NEUTRAL: PlayerInput = { move: 0, targetY: null, hold: false };
@@ -55,6 +57,8 @@ export class Bot {
   private want = 0;
   private wantSpill = false;
   private punishing = false;
+  private watchCycle = -1;
+  private obeys = true;
 
   constructor(
     level: Level | BotParams,
@@ -146,6 +150,18 @@ export class Bot {
       const ready = mine.charge >= this.want;
       const pounce = this.punishing && opening && mine.charge >= r.minChargeTicks;
       if (!this.wantSpill && (((ready || pounce) && aligned) || mine.charge >= limit)) {
+        hold = false;
+        this.holding = false;
+      }
+    }
+    // Grandma is in plain sight: throw what is in hand before she looks, and do not start another
+    if (grandmaAt(state.phaseTick, r) !== 'away') {
+      const k = Math.floor(state.phaseTick / r.watchPeriodTicks);
+      if (k !== this.watchCycle) {
+        this.watchCycle = k;
+        this.obeys = this.rng.chance(this.p.minds);
+      }
+      if (this.obeys) {
         hold = false;
         this.holding = false;
       }

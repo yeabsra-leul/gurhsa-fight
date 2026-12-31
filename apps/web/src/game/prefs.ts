@@ -38,11 +38,11 @@ function safeStorage(): Storage | undefined {
   }
 }
 
-export const VARIANT_INFO: Record<VariantId, { name: string; blurb: string }> = {
-  classic: { name: 'Classic', blurb: 'The normal game.' },
-  quick: { name: 'Quick', blurb: 'Small bellies: a short match.' },
-  feast: { name: 'Feast', blurb: 'Big bellies: a long, hungry one.' },
-  grandma: { name: 'Grandma', blurb: 'Fast hands, but spills sooner.' },
+export const VARIANT_INFO: Record<VariantId, { name: string; icon: string; blurb: string; hint: string }> = {
+  classic: { name: 'Classic', icon: '🍲', blurb: 'The normal game.', hint: '' },
+  spicy: { name: 'Spicy', icon: '🌶️', blurb: 'Get fed and your mouth is on fire: it sways, but you move and charge faster.', hint: 'Fed mouths catch fire!' },
+  holiday: { name: 'Holiday', icon: '🥚', blurb: 'Throw through the floating golden egg for a double serving.', hint: 'Catch the egg: double serving!' },
+  grandma: { name: 'Grandma', icon: '👵🏾', blurb: 'When Grandma looks in, stop charging, or she feeds you herself.', hint: 'Don’t charge while Grandma looks!' },
 };
 export const LEVEL_INFO: Record<Level, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
 export { VARIANT_IDS, LEVELS };

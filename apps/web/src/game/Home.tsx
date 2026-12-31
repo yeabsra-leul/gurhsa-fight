@@ -15,7 +15,7 @@ interface Props {
 
 export function Home({ name, onName, prefs, onChange, onPlay, onFriend }: Props) {
   return (
-    <div className="home">
+    <div className={`home mode-${prefs.variant}`}>
       <h1 className="logo">Gursha Fight</h1>
       <p className="tag">Feed the other person before they feed you.</p>
       <NameField name={name} onChange={onName} />
@@ -37,7 +37,7 @@ export function Home({ name, onName, prefs, onChange, onPlay, onFriend }: Props)
         <div className="seg" role="radiogroup" aria-label="Variant">
           {VARIANT_IDS.map((v: VariantId) => (
             <button key={v} role="radio" aria-checked={prefs.variant === v} className={prefs.variant === v ? 'on' : ''} onClick={() => onChange({ ...prefs, variant: v })}>
-              {VARIANT_INFO[v].name}
+              <span aria-hidden="true">{VARIANT_INFO[v].icon}</span> {VARIANT_INFO[v].name}
             </button>
           ))}
         </div>

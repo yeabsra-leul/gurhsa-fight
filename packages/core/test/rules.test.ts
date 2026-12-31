@@ -111,9 +111,11 @@ describe('minimum charge', () => {
 
     it('is what the simulation really does', () => {
       const measure = (hold: number) => {
-        const s = playingState(1, rules);
+        // plain damage: the egg's bonus is tested in modes.test.ts
+        const plain = { ...rules, eggPeriodTicks: 0 };
+        const s = playingState(1, plain);
         const total = cycleOf(hold);
-        const r = run(s, total, (i) => [i < hold ? HOLD : IDLE, IDLE], rules);
+        const r = run(s, total, (i) => [i < hold ? HOLD : IDLE, IDLE], plain);
         expect(r.state.players[0].arm).toBe('idle'); // cycle complete, ready again
         return r.state.players[1].belly / total;
       };

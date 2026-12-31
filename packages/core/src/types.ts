@@ -39,6 +39,10 @@ export interface PlayerState {
   mess: number;
   /** Visual only: ticks of "food falling apart" left after an overcharge. */
   spill: number;
+  /** Ticks left of a burning mouth. */
+  burn: number;
+  /** The gursha in the air went through the egg. */
+  golden: boolean;
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundOver' | 'matchOver';
@@ -63,6 +67,8 @@ export interface GameState {
 export type GameEventBody =
   | { type: 'countdown'; n: number }
   | { type: 'go' }
+  | { type: 'golden'; player: PlayerIndex }
+  | { type: 'scold'; player: PlayerIndex; belly: number }
   | { type: 'throw'; player: PlayerIndex; size: number }
   | { type: 'overcharge'; player: PlayerIndex }
   | { type: 'hit'; from: PlayerIndex; to: PlayerIndex; size: number; belly: number; fx: number }

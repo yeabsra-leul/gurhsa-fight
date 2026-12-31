@@ -98,5 +98,6 @@ export function compose({ history, seat, own, serverTick, arrivalTick, rules }: 
     players[0] = { ...a, travel: a.travel * k };
     players[1] = { ...b, travel: b.travel * k };
   }
-  return { ...latest, players };
+  // the egg and Grandma run on this clock: show them where the server has them now
+  return { ...latest, phaseTick: latest.phaseTick + Math.round(ahead), players };
 }

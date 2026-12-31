@@ -82,7 +82,7 @@ class Client {
 
 async function pair() {
   const host = new Client();
-  const made = await host.ok('create', { variant: 'quick' });
+  const made = await host.ok('create', { variant: 'spicy' });
   const guest = new Client();
   const joined = await guest.ok('join', { code: made.code });
   return { host, guest, made, joined };
@@ -101,9 +101,9 @@ describe('rooms', () => {
   it('a whole match: the friend sees the invite, joins, both get the same result', async () => {
     await start();
     const host = new Client();
-    const { code } = await host.ok('create', { variant: 'quick' });
+    const { code } = await host.ok('create', { variant: 'spicy' });
     const guest = new Client();
-    expect(await guest.ask('peek', { code })).toEqual({ ok: true, variant: 'quick', host: 'Selam' });
+    expect(await guest.ask('peek', { code })).toEqual({ ok: true, variant: 'spicy', host: 'Selam' });
     expect((await guest.ok('join', { code })).seat).toBe(1);
     await until(() => host.room?.phase === 'match' && host.room.seated[1]);
     host.play(true);

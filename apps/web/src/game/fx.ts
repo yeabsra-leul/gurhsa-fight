@@ -72,6 +72,15 @@ export class Effects {
           this.shake = 8;
           break;
         }
+        case 'golden':
+          this.speak(ev.player, '★ x2 ★', 0.9);
+          this.spray(W / 2, st.players[ev.player].y, 14);
+          break;
+        case 'scold':
+          this.speak(ev.player, 'እማማ!', 1.2);
+          this.spray(playerX(W, ev.player), st.players[ev.player].y, 16);
+          this.shake = 7;
+          break;
         case 'roundWon':
           this.speak(1 - ev.winner, 'ጠገብኩ!', 99);
           break;

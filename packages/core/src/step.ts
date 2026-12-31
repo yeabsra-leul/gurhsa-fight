@@ -33,6 +33,8 @@ export function freshPlayer(rules: Rules): PlayerState {
     chew: 0,
     mess: 0,
     spill: 0,
+    burn: 0,
+    golden: false,
   };
 }
 
@@ -77,6 +79,29 @@ export function step(prev: GameState, rawInputs: unknown, rules: Rules = RULES):
       break;
   }
   return { state: s, events };
+}
+
+// ---------------------------------------------------------------- mode scenery: a function of the round's clock
+
+/** How far along the arm's path the egg hangs: where two gurshas would meet. */
+const EGG_AT = 0.45;
+
+/** The egg's height, `tick` ticks into a round's play. */
+export function eggY(tick: number, rules: Rules): number {
+  const f = (tick % rules.eggPeriodTicks) / rules.eggPeriodTicks;
+  return rules.minY + (rules.maxY - rules.minY) * (f < 0.5 ? f * 2 : 2 - f * 2);
+}
+
+export type Grandma = 'away' | 'warn' | 'watch';
+
+/** What Grandma is doing. She always warns first, and is not quite regular about it. */
+export function grandmaAt(tick: number, rules: Rules): Grandma {
+  const period = rules.watchPeriodTicks;
+  if (!period) return 'away';
+  const t = tick % period;
+  const start = period - rules.watchTicks - ((Math.floor(tick / period) * 37) % 60);
+  if (t >= start && t < start + rules.watchTicks) return 'watch';
+  return t >= start - rules.watchWarnTicks && t < start ? 'warn' : 'away';
 }
 
 // ---------------------------------------------------------------- for clients (drawing only, never a result)
@@ -158,6 +183,23 @@ function playTick(s: GameState, inputs: [PlayerInput, PlayerInput], rules: Rules
     arrived[i] = updatePlayer(s.players[i], inputs[i], chewing[i], rules, (e) => emit({ ...e, player: i } as GameEventBody));
   }
 
+  // Mode rules, again each from the player's own state and the shared clock.
+  const watching = grandmaAt(s.phaseTick, rules) === 'watch';
+  for (const i of PLAYERS) {
+    const p = s.players[i];
+    if (watching && p.arm === 'idle' && p.charge > 0) {
+      p.charge = 0;
+      p.needRelease = true;
+      p.chew = rules.chewTicks;
+      p.belly = Math.min(rules.bellyMax, p.belly + rules.scoldBelly);
+      emit({ type: 'scold', player: i, belly: p.belly });
+    }
+    if (rules.eggPeriodTicks && p.arm === 'out' && !p.golden && p.travel >= EGG_AT && (p.armT - 1) / p.armDur < EGG_AT && Math.abs(p.y - eggY(s.phaseTick, rules)) < rules.eggTolerance) {
+      p.golden = true;
+      emit({ type: 'golden', player: i });
+    }
+  }
+
   // 2. Clash, checked before any hit on the same tick.
   if (isClash(p0, p1, rules)) {
     const [fx, rng] = nextRandom(s.rng);
@@ -169,7 +211,7 @@ function playTick(s: GameState, inputs: [PlayerInput, PlayerInput], rules: Rules
 
   // 3. Arrivals, resolved against a snapshot so order cannot matter.
   const snapshotY: [number, number] = [p0.y, p1.y];
-  const hits: { from: PlayerIndex; to: PlayerIndex; size: number }[] = [];
+  const hits: { from: PlayerIndex; to: PlayerIndex; size: number; worth: number }[] = [];
   const messes: PlayerIndex[] = [];
   for (const i of PLAYERS) {
     if (!arrived[i]) continue;
@@ -179,7 +221,7 @@ function playTick(s: GameState, inputs: [PlayerInput, PlayerInput], rules: Rules
     const [fx, rng] = nextRandom(s.rng);
     s.rng = rng;
     if (dy < rules.hitBaseTolerance + rules.hitSizeTolerance * p.size && !chewing[o]) {
-      hits.push({ from: i, to: o, size: p.size });
+      hits.push({ from: i, to: o, size: p.size, worth: p.golden ? rules.eggBonus : 1 });
       beginRetract(p, rules, 'hit', 1);
     } else if (dy < rules.messyTolerance) {
       messes.push(o);
@@ -193,8 +235,9 @@ function playTick(s: GameState, inputs: [PlayerInput, PlayerInput], rules: Rules
   for (const o of messes) s.players[o].mess = rules.messTicks;
   for (const h of hits) {
     const t = s.players[h.to];
-    t.belly = Math.min(rules.bellyMax, t.belly + rules.bellyBase + rules.bellySize * h.size);
+    t.belly = Math.min(rules.bellyMax, t.belly + (rules.bellyBase + rules.bellySize * h.size) * h.worth);
     t.chew = rules.chewTicks;
+    t.burn = rules.burnTicks;
     t.charge = 0;
     t.needRelease = true; // does NOT touch t.arm: an arm already out keeps flying
     const [fx, rng] = nextRandom(s.rng);
@@ -227,6 +270,7 @@ function tickTimers(p: PlayerState): void {
   if (p.chew > 0) p.chew -= 1;
   if (p.mess > 0) p.mess -= 1;
   if (p.spill > 0) p.spill -= 1;
+  if (p.burn > 0) p.burn -= 1;
 }
 
 /** Moves the arm one tick. Returns true when an outgoing arm reaches the target this tick. */
@@ -255,6 +299,7 @@ function advanceArm(p: PlayerState, rules: Rules): boolean {
     p.retractFrom = 1;
     p.size = 0;
     p.outcome = null;
+    p.golden = false;
   }
   return false;
 }
@@ -294,19 +339,22 @@ function updatePlayer(
 
   // Movement: targetY wins over move.
   const chargeFrac = clamp(p.charge / rules.chargeFullTicks, 0, 1);
+  const burning = p.burn > 0;
   const speed =
-    rules.speedPerTick * (1 - rules.chargeSlowdown * chargeFrac) * (wasChewing ? 1 - rules.chewSlowdown : 1);
+    rules.speedPerTick * (1 - rules.chargeSlowdown * chargeFrac) * (wasChewing ? 1 - rules.chewSlowdown : 1) * (burning ? rules.burnSpeed : 1);
+  // a burning mouth will not stay still, wherever it is steered
+  const sway = (t: number) => (burning ? rules.burnSway * Math.sin(t * 0.3) : 0);
   if (input.targetY !== null) {
-    p.y += clamp(input.targetY - p.y, -speed, speed);
+    p.y += clamp(input.targetY + sway(p.burn) - p.y, -speed, speed);
   } else {
-    p.y += input.move * speed;
+    p.y += input.move * speed + sway(p.burn) - sway(p.burn + 1);
   }
   p.y = clamp(p.y, rules.minY, rules.maxY);
 
   // Charging. A chewing player, or one who has not let go since a spill/hit, cannot charge.
   if (input.hold) {
     if (!p.needRelease && !wasChewing) {
-      p.charge += 1;
+      p.charge += burning ? 2 : 1;
       if (p.charge > rules.overchargeTicks) {
         p.charge = 0;
         p.needRelease = true;
@@ -327,6 +375,7 @@ function updatePlayer(
     p.size = clamp(p.charge / rules.chargeFullTicks, rules.minSize, 1);
     p.charge = 0;
     p.outcome = null;
+    p.golden = false;
     p.armT = 0;
     p.travel = 0;
     p.retractFrom = 1;
