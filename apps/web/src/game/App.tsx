@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { Game } from './Game';
 import { Home } from './Home';
+import { loadName, saveName } from './name';
 import { loadPrefs, savePrefs, type Prefs } from './prefs';
 
 // loaded only when needed: solo play has nothing to do with the server
@@ -16,6 +17,11 @@ function readRoute(): Route {
 export function App() {
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs());
   const [route, setRoute] = useState<Route>(readRoute);
+  const [name, setName] = useState(loadName);
+  const rename = (n: string) => {
+    setName(n);
+    saveName(n);
+  };
   const change = (p: Prefs) => {
     setPrefs(p);
     savePrefs(p);
@@ -29,12 +35,12 @@ export function App() {
     if (location.pathname !== '/') history.pushState(null, '', '/');
     setRoute({ kind: 'home' });
   };
-  if (route.kind === 'solo') return <Game key={`${prefs.difficulty}-${prefs.variant}`} difficulty={prefs.difficulty} variant={prefs.variant} onHome={home} />;
+  if (route.kind === 'solo') return <Game name={name} key={`${prefs.difficulty}-${prefs.variant}`} difficulty={prefs.difficulty} variant={prefs.variant} onHome={home} />;
   if (route.kind === 'online')
     return (
       <Suspense fallback={null}>
-        <OnlineScreen key={route.code ?? 'new'} code={route.code} variant={prefs.variant} difficulty={prefs.difficulty} onHome={home} />
+        <OnlineScreen key={route.code ?? 'new'} name={name} onName={rename} code={route.code} variant={prefs.variant} difficulty={prefs.difficulty} onHome={home} />
       </Suspense>
     );
-  return <Home prefs={prefs} onChange={change} onPlay={() => setRoute({ kind: 'solo' })} onFriend={() => setRoute({ kind: 'online', code: null })} />;
+  return <Home name={name} onName={rename} prefs={prefs} onChange={change} onPlay={() => setRoute({ kind: 'solo' })} onFriend={() => setRoute({ kind: 'online', code: null })} />;
 }

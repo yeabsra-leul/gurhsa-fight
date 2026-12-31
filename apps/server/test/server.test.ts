@@ -103,7 +103,7 @@ describe('rooms', () => {
     const host = new Client();
     const { code } = await host.ok('create', { variant: 'quick' });
     const guest = new Client();
-    expect(await guest.ask('peek', { code })).toEqual({ ok: true, variant: 'quick' });
+    expect(await guest.ask('peek', { code })).toEqual({ ok: true, variant: 'quick', host: 'Selam' });
     expect((await guest.ok('join', { code })).seat).toBe(1);
     await until(() => host.room?.phase === 'match' && host.room.seated[1]);
     host.play(true);
@@ -396,5 +396,18 @@ describe('serving the built web app', () => {
     }
     expect((await get('/health')).body).toBe('ok');
     rmSync(root, { recursive: true });
+  });
+});
+
+describe('names', () => {
+  it('both players see the chosen names, cleaned; no name gets the default', async () => {
+    await start();
+    const host = new Client();
+    const guest = new Client();
+    const made = await host.ok('create', { variant: 'classic', name: '  Spicy\n\u202e  Injera with far too much  ' });
+    expect(made.room.names).toEqual(['Spicy Injera wit', 'Dawit']);
+    expect(await guest.ask('peek', { code: made.code })).toMatchObject({ ok: true, host: 'Spicy Injera wit' });
+    const joined = await guest.ok('join', { code: made.code, name: 42 });
+    expect(joined.room.names).toEqual(['Spicy Injera wit', 'Dawit']);
   });
 });

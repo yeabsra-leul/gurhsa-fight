@@ -27,8 +27,11 @@ export const extraWindupMs = (rttMs: number): number => Math.min(200, Math.max(0
 /** A snapshot every 2 ticks: 30 a second. */
 export const SNAPSHOT_EVERY = 2;
 
-/** 0 is the host (Selam), 1 is the guest (Dawit). */
+/** 0 is the host (on the left), 1 is the guest (on the right). */
 export type Seat = 0 | 1;
+
+/** For a player who sent no name. */
+export const DEFAULT_NAMES = ['Selam', 'Dawit'] as const;
 
 export interface InputMsg extends PlayerInput {
   /** Counts up by one per input. The server ignores anything that does not go up. */
@@ -39,6 +42,8 @@ export interface RoomInfo {
   /** lobby: waiting to start. paused: someone is disconnected mid-match. resuming: all back, counting down. */
   phase: 'lobby' | 'match' | 'paused' | 'resuming' | 'over';
   variant: VariantId;
+  /** By seat; an empty seat has the default. */
+  names: [string, string];
   /** Someone holds this seat. */
   seated: [boolean, boolean];
   /** They are connected and looking. */
@@ -77,15 +82,17 @@ export interface Joined {
 
 export interface Peek {
   variant: VariantId;
+  /** The name of who invited you. */
+  host: string;
 }
 
 /** left: the other player left or did not come back. expired: the room is gone. */
 export type CloseReason = 'left' | 'expired';
 
 export interface ClientToServer {
-  create(msg: { variant: VariantId }, ack: (r: Reply<Joined>) => void): void;
+  create(msg: { variant: VariantId; name?: string }, ack: (r: Reply<Joined>) => void): void;
   peek(msg: { code: string }, ack: (r: Reply<Peek>) => void): void;
-  join(msg: { code: string }, ack: (r: Reply<Joined>) => void): void;
+  join(msg: { code: string; name?: string }, ack: (r: Reply<Joined>) => void): void;
   rejoin(msg: { code: string; token: string }, ack: (r: Reply<Joined>) => void): void;
   input(msg: InputMsg): void;
   /** Before the match only: the page is hidden, so do not start yet. */
@@ -105,3 +112,4 @@ export interface ServerToClient {
 }
 
 export { DelayLine } from './delay';
+export { NAME_MAX, cleanName, randomName } from './names';

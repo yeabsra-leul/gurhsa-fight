@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameView, HELP } from '../game/GameView';
-import { INITIAL_HUD, NAMES, type Hud } from '../game/hud';
+import { INITIAL_HUD, type Hud } from '../game/hud';
 import { VARIANT_INFO } from '../game/prefs';
 import { OnlineApp } from './app';
 import { NetControls } from './NetControls';
@@ -18,8 +18,9 @@ export function OnlineGame({ session, view, onHome }: { session: OnlineSession; 
   }, [session]);
 
   const me = view.seat;
-  const them = NAMES[1 - me];
   const room = view.room!;
+  const names = room.names;
+  const them = names[1 - me]!;
   const over = room.phase === 'over' && hud.matchWinner !== null;
 
   // leaving a match in progress gives it away, so it takes two taps
@@ -64,7 +65,7 @@ export function OnlineGame({ session, view, onHome }: { session: OnlineSession; 
     overlay = (
       <div className="card">
         <h2>{won ? 'You win the match!' : `${them} wins the match`}</h2>
-        <p>{room.forfeit ? (won ? `${them} did not come back.` : 'You were away too long.') : `${NAMES[1 - hud.matchWinner!]} can’t eat another bite. ${hud.wins[0]}–${hud.wins[1]}`}</p>
+        <p>{room.forfeit ? (won ? `${them} did not come back.` : 'You were away too long.') : `${names[1 - hud.matchWinner!]} can’t eat another bite. ${hud.wins[0]}–${hud.wins[1]}`}</p>
         {here && !voted && room.rematch[1 - me] ? <p>{them} wants a rematch!</p> : null}
         <button disabled={voted || !here} onClick={() => session.rematch()}>
           {view.closed ? `${them} left` : !here ? `${them} is away` : voted ? `Waiting for ${them}…` : 'Rematch'}
@@ -83,12 +84,13 @@ export function OnlineGame({ session, view, onHome }: { session: OnlineSession; 
       refs={refs}
       hud={hud}
       me={me}
+      names={names}
       subtitle={`Online · ${VARIANT_INFO[view.variant].name}`}
       help={HELP}
       footerExtra={__TOOLS__ ? <NetControls session={session} /> : null}
       slow={room.slow}
       big={resuming ? String(Math.max(1, Math.ceil(room.resumeLeftMs / 1000))) : undefined}
-      banner={resuming ? 'Get ready' : first ? (me === 0 ? 'Your friend joined!' : 'You are Dawit, on the right') : undefined}
+      banner={resuming ? 'Get ready' : first ? (me === 0 ? 'Your friend joined!' : 'You are on the right') : undefined}
       overlay={overlay}
       button={
         overlay ? null : (

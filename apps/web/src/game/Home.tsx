@@ -1,20 +1,24 @@
 import type { Level } from '@gursha/ai';
 import type { VariantId } from '@gursha/core';
 import './game.css';
+import { NameField } from './NameField';
 import { LEVELS, LEVEL_INFO, VARIANT_IDS, VARIANT_INFO, type Prefs } from './prefs';
 
 interface Props {
+  name: string;
+  onName(name: string): void;
   prefs: Prefs;
   onChange(p: Prefs): void;
   onPlay(): void;
   onFriend(): void;
 }
 
-export function Home({ prefs, onChange, onPlay, onFriend }: Props) {
+export function Home({ name, onName, prefs, onChange, onPlay, onFriend }: Props) {
   return (
     <div className="home">
       <h1 className="logo">Gursha Fight</h1>
       <p className="tag">Feed the other person before they feed you.</p>
+      <NameField name={name} onChange={onName} />
       <button className="play" onClick={onPlay} autoFocus>
         Play
       </button>

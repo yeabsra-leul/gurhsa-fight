@@ -3,7 +3,7 @@
 import type { GameEvent, GameState, Rules } from '@gursha/core';
 import { drawFrame } from './frame';
 import type { Effects } from './fx';
-import { deriveHud, type Hud, type Screen } from './hud';
+import { deriveHud, type Hud, type Names, type Screen } from './hud';
 import { InputHub, USED_KEYS } from './inputhub';
 import { armExponent, layout } from './layout';
 
@@ -23,6 +23,7 @@ export class StageView {
     private readonly el: StageElements,
     private readonly rules: Rules,
     private readonly onHud: (h: Hud) => void,
+    private readonly names?: Names,
   ) {
     this.ctx = el.canvas.getContext('2d')!;
   }
@@ -52,7 +53,7 @@ export class StageView {
         bars[i].style.width = v + '%';
       }
     }
-    const hud = deriveHud(s, screen, this.rules);
+    const hud = deriveHud(s, screen, this.rules, this.names);
     const key = JSON.stringify(hud);
     if (key !== this.lastKey) {
       this.lastKey = key;

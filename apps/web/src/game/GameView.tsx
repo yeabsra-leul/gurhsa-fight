@@ -1,7 +1,7 @@
 // The screen of a running game: header with the belly bars, the canvas, and whatever lies on top of it.
 import type { ReactNode, RefObject } from 'react';
 import './game.css';
-import { NAMES, type Hud } from './hud';
+import type { Hud, Names } from './hud';
 
 const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 export const HELP = touch
@@ -34,6 +34,7 @@ interface Props {
   hud: Hud;
   /** Which of the two is the person looking. */
   me: 0 | 1;
+  names: Names;
   /** Text after the round number. */
   subtitle: string;
   help: string;
@@ -48,12 +49,12 @@ interface Props {
   overlay?: ReactNode;
 }
 
-export function GameView({ refs, hud, me, subtitle, help, banner, big, button, overlay, footerExtra, slow }: Props) {
+export function GameView({ refs, hud, me, names, subtitle, help, banner, big, button, overlay, footerExtra, slow }: Props) {
   const playing = hud.screen === 'play' || hud.screen === 'debug';
   const name = (i: 0 | 1) => (
     <span>
-      {i === me ? `${NAMES[i]} (you)` : NAMES[i]}
       {slow?.[i] ? <SlowIcon /> : null}
+      {i === me ? `${names[i]} (you)` : names[i]}
     </span>
   );
   const text = banner || hud.banner;
@@ -66,7 +67,7 @@ export function GameView({ refs, hud, me, subtitle, help, banner, big, button, o
             {name(0)}
             <span>{winsText(hud.wins[0])}</span>
           </div>
-          <div className="bar" role="img" aria-label="How full Selam is">
+          <div className="bar" role="img" aria-label={`How full ${names[0]} is`}>
             <i ref={refs.bar0} />
           </div>
         </div>
@@ -76,7 +77,7 @@ export function GameView({ refs, hud, me, subtitle, help, banner, big, button, o
             {name(1)}
             <span>{winsText(hud.wins[1])}</span>
           </div>
-          <div className="bar" role="img" aria-label="How full Dawit is">
+          <div className="bar" role="img" aria-label={`How full ${names[1]} is`}>
             <i ref={refs.bar1} />
           </div>
         </div>

@@ -1,6 +1,6 @@
 // One room: two seats and at most one match. No sockets in here, only who is connected and what they sent.
 import { createInitialState, sanitizeInput, step, type GameEvent, type GameState, type PlayerInput, type Rules, type VariantId } from '@gursha/core';
-import { MAX_PAUSES, SLOW_MS, extraWindupMs, type CloseReason, type InputMsg, type RoomInfo, type Seat } from '@gursha/protocol';
+import { DEFAULT_NAMES, MAX_PAUSES, SLOW_MS, extraWindupMs, type CloseReason, type InputMsg, type RoomInfo, type Seat } from '@gursha/protocol';
 
 export interface Timing {
   /** The longest one disconnection may last. In a finished match, how long to wait for a player. */
@@ -26,6 +26,7 @@ const PING_SAMPLES = 10;
 
 export interface Player {
   token: string;
+  name: string;
   /** null while disconnected. */
   conn: string | null;
   goneAt: number;
@@ -94,8 +95,8 @@ export class Room {
     this.roundRules = { ...this.rules, windupTicks: this.rules.windupTicks + Math.round((extraWindupMs(slower) * this.rules.tickRate) / 1000) };
   }
 
-  seat(i: Seat, token: string, conn: string, now: number): Player {
-    const p: Player = { token, conn, goneAt: now, outMs: 0, drops: 0, rtts: [], away: false, queue: [], input: NEUTRAL, lastSeq: -1, usedSeq: -1, rematch: false };
+  seat(i: Seat, token: string, conn: string, now: number, name: string = DEFAULT_NAMES[i]): Player {
+    const p: Player = { token, name, conn, goneAt: now, outMs: 0, drops: 0, rtts: [], away: false, queue: [], input: NEUTRAL, lastSeq: -1, usedSeq: -1, rematch: false };
     this.players[i] = p;
     return p;
   }
@@ -252,6 +253,7 @@ export class Room {
     return {
       phase: this.paused ? 'paused' : resuming ? 'resuming' : this.phase,
       variant: this.variant,
+      names: [a?.name ?? DEFAULT_NAMES[0], b?.name ?? DEFAULT_NAMES[1]],
       seated: [!!a, !!b],
       present: [!!a?.conn && !a.away, !!b?.conn && !b.away],
       pauseLeftMs: this.paused ? Math.max(0, Math.min(...missing.map((p) => p.goneAt + this.allowance(p) - now))) : 0,

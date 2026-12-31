@@ -1,9 +1,10 @@
 import type { Level } from '@gursha/ai';
 import type { VariantId } from '@gursha/core';
+import { DEFAULT_NAMES } from '@gursha/protocol';
 import { useEffect, useRef, useState } from 'react';
 import { GameApp } from './app';
 import { GameView, HELP } from './GameView';
-import { INITIAL_HUD, NAMES, type Hud } from './hud';
+import { INITIAL_HUD, type Hud, type Names } from './hud';
 import { LEVEL_INFO, VARIANT_INFO } from './prefs';
 
 const SOLO_HELP = matchMedia('(pointer: coarse)').matches ? HELP : `${HELP}  Esc pauses.`;
@@ -14,18 +15,19 @@ declare global {
   }
 }
 
-export function Game({ difficulty, variant, onHome, homeLabel = 'Home' }: { difficulty: Level; variant: VariantId; onHome: () => void; homeLabel?: string }) {
+export function Game({ name, difficulty, variant, onHome, homeLabel = 'Home' }: { name: string; difficulty: Level; variant: VariantId; onHome: () => void; homeLabel?: string }) {
   const refs = { canvas: useRef<HTMLCanvasElement>(null), stage: useRef<HTMLDivElement>(null), bar0: useRef<HTMLElement>(null), bar1: useRef<HTMLElement>(null) };
   const app = useRef<GameApp | null>(null);
   const [hud, setHud] = useState<Hud>(INITIAL_HUD);
+  const names: Names = [name, DEFAULT_NAMES[1]];
 
   // One GameApp per mount; App re-mounts this component (key) when the choices change.
   useEffect(() => {
-    const a = new GameApp({ canvas: refs.canvas.current!, stage: refs.stage.current!, bars: [refs.bar0.current!, refs.bar1.current!] }, { onHud: setHud }, { difficulty, variant });
+    const a = new GameApp({ canvas: refs.canvas.current!, stage: refs.stage.current!, bars: [refs.bar0.current!, refs.bar1.current!] }, { onHud: setHud }, { difficulty, variant, names });
     app.current = a;
     if (import.meta.env.DEV) window.__gf = a;
     return () => a.destroy();
-  }, [difficulty, variant]);
+  }, [name, difficulty, variant]);
 
   const overlay =
     hud.screen === 'paused' ? (
@@ -39,9 +41,9 @@ export function Game({ difficulty, variant, onHome, homeLabel = 'Home' }: { diff
       </div>
     ) : hud.screen === 'over' && hud.matchWinner !== null ? (
       <div className="card">
-        <h2>{hud.matchWinner === 0 ? 'You win the match!' : `${NAMES[1]} wins the match`}</h2>
+        <h2>{hud.matchWinner === 0 ? 'You win the match!' : `${names[1]} wins the match`}</h2>
         <p>
-          {NAMES[1 - hud.matchWinner]} can’t eat another bite. {hud.wins[0]}–{hud.wins[1]}
+          {names[1 - hud.matchWinner]} can’t eat another bite. {hud.wins[0]}–{hud.wins[1]}
         </p>
         <button onClick={() => app.current?.start()}>Rematch</button>
         <button className="alt" onClick={onHome}>
@@ -55,6 +57,7 @@ export function Game({ difficulty, variant, onHome, homeLabel = 'Home' }: { diff
       refs={refs}
       hud={hud}
       me={0}
+      names={names}
       subtitle={`${LEVEL_INFO[difficulty]} · ${VARIANT_INFO[variant].name}`}
       help={SOLO_HELP}
       overlay={overlay}

@@ -1,6 +1,6 @@
 // One visit to one room: the socket, the seat token, and the latest of what the server said.
 import { CONFIG, RULES, type GameEvent, type GameState, type PlayerInput, type VariantId } from '@gursha/core';
-import { DelayLine, type ClientToServer, type Joined, type Reply, type RoomInfo, type Seat, type ServerToClient, type Snapshot } from '@gursha/protocol';
+import { DEFAULT_NAMES, DelayLine, type ClientToServer, type Joined, type Reply, type RoomInfo, type Seat, type ServerToClient, type Snapshot } from '@gursha/protocol';
 import { io, type Socket } from 'socket.io-client';
 import { ServerClock } from './netview';
 
@@ -17,6 +17,8 @@ export interface View {
   code: string | null;
   seat: Seat;
   variant: VariantId;
+  /** Who invited us, on the invite page. */
+  host: string;
   room: RoomInfo | null;
   /** The room is gone but the finished match is still on screen. */
   closed: boolean;
@@ -70,8 +72,8 @@ export class OnlineSession {
   private readonly title = document.title;
 
   /** `code` null: make a new room of `variant`. */
-  constructor(code: string | null, variant: VariantId, url: string = import.meta.env.VITE_SERVER_URL ?? '') {
-    this.view = { status: 'connecting', online: true, code, seat: code ? 1 : 0, variant, room: null, closed: false };
+  constructor(code: string | null, variant: VariantId, private name = '', url: string = import.meta.env.VITE_SERVER_URL ?? '') {
+    this.view = { status: 'connecting', online: true, code, seat: code ? 1 : 0, variant, host: DEFAULT_NAMES[0], room: null, closed: false };
     if (code) this.token = sessionStorage.getItem(tokenKey(code));
     const opts = { transports: ['websocket'], reconnectionDelayMax: 2000, timeout: TIMEOUT_MS };
     this.socket = url ? io(url, opts) : io(opts);
@@ -156,11 +158,11 @@ export class OnlineSession {
     } else if (code) {
       request.emit('peek', { code }, (err, r) => {
         if (err) return;
-        if (r.ok) this.set({ status: 'invite', variant: r.variant });
+        if (r.ok) this.set({ status: 'invite', variant: r.variant, host: r.host });
         else this.refused(r);
       });
     } else {
-      request.emit('create', { variant }, (err, r) => {
+      request.emit('create', { variant, name: this.name }, (err, r) => {
         if (err) return;
         if (r.ok) this.seated(r);
         else this.refused(r);
@@ -172,10 +174,11 @@ export class OnlineSession {
     this.end(r.error === 'full' ? 'full' : r.error === 'busy' ? 'busy' : 'gone');
   }
 
-  join(): void {
+  join(name: string): void {
+    this.name = name;
     const { code } = this.view;
     if (!code) return;
-    this.socket.timeout(TIMEOUT_MS).emit('join', { code }, (err, r) => {
+    this.socket.timeout(TIMEOUT_MS).emit('join', { code, name }, (err, r) => {
       if (err) return;
       if (r.ok) this.seated(r);
       else this.refused(r);

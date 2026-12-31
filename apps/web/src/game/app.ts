@@ -2,12 +2,12 @@ import { type GameEvent, type PlayerInput, type Rules, type VariantId, rulesForV
 import { Bot, type Level } from '@gursha/ai';
 import { Engine } from './engine';
 import { Effects } from './fx';
-import type { Hud, Screen } from './hud';
+import type { Hud, Names, Screen } from './hud';
 import { InputHub } from './inputhub';
 import { StageView, bindControls, type StageElements } from './stage';
 import { MatchRecorder } from '../stats/record';
 
-/** The human is always Selam (left); the computer is Dawit. */
+/** The human is always on the left; the computer is on the right. */
 export const HUMAN = 0 as const;
 const seed = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 1) >>> 0;
 
@@ -18,6 +18,7 @@ export interface AppHooks {
 export interface AppOptions {
   difficulty: Level;
   variant: VariantId;
+  names: Names;
 }
 
 /**
@@ -47,7 +48,7 @@ export class GameApp {
     this.rules = rulesForVariant(opts.variant);
     this.engine = new Engine(seed(), this.rules);
     this.bot = new Bot(opts.difficulty, seed(), 1, this.rules);
-    this.view = new StageView(el, this.rules, (h) => hooks.onHud(h));
+    this.view = new StageView(el, this.rules, (h) => hooks.onHud(h), opts.names);
     this.newRecord();
     this.unbind = bindControls(el.stage, this.hub, {
       live: () => this.screen === 'play',

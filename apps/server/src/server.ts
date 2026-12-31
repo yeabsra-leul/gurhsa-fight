@@ -2,7 +2,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { createServer } from 'node:http';
 import { CONFIG, isVariantId, rulesForVariant, type Rules, type VariantId } from '@gursha/core';
-import { BUDGET_MS, CODE_ALPHABET, CODE_LENGTH, GRACE_MS, RESUME_MS, SNAPSHOT_EVERY, isCode, type ClientToServer, type Joined, type Reply, type Seat, type ServerToClient } from '@gursha/protocol';
+import { BUDGET_MS, CODE_ALPHABET, CODE_LENGTH, GRACE_MS, RESUME_MS, SNAPSHOT_EVERY, cleanName, isCode, type ClientToServer, type Joined, type Reply, type Seat, type ServerToClient } from '@gursha/protocol';
 import { Server, type Socket } from 'socket.io';
 import { Room, type Timing } from './room';
 import { staticFiles } from './static';
@@ -209,15 +209,15 @@ export async function createGameServer(opts: ServerOptions = {}) {
       const room = new Room(newCode(), msg.variant, rulesFor(msg.variant), timing, () => randomInt(1, 0x7fffffff), now);
       rooms.set(room.code, room);
       const t = token();
-      room.seat(0, t, socket.id, now);
+      room.seat(0, t, socket.id, now, cleanName(msg.name) ?? undefined);
       return takeSeat(room, 0, t);
     });
 
-    on<{ variant: VariantId }>('peek', (msg) => {
+    on<{ variant: VariantId; host: string }>('peek', (msg) => {
       const room = isCode(msg.code) ? rooms.get(msg.code) : undefined;
       if (!room) return { ok: false, error: 'notFound' };
       if (room.players[1]) return { ok: false, error: 'full' };
-      return { ok: true, variant: room.variant };
+      return { ok: true, variant: room.variant, host: room.info(performance.now()).names[0] };
     });
 
     on<Joined>('join', (msg) => {
@@ -226,7 +226,7 @@ export async function createGameServer(opts: ServerOptions = {}) {
       if (!room) return { ok: false, error: 'notFound' };
       if (room.players[1]) return { ok: false, error: 'full' };
       const t = token();
-      room.seat(1, t, socket.id, performance.now());
+      room.seat(1, t, socket.id, performance.now(), cleanName(msg.name) ?? undefined);
       return takeSeat(room, 1, t);
     });
 

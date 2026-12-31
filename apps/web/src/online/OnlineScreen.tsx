@@ -4,7 +4,7 @@ import type { Level } from '@gursha/ai';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Game } from '../game/Game';
 import '../game/game.css';
-import { NAMES } from '../game/hud';
+import { NameField } from '../game/NameField';
 import { VARIANT_INFO } from '../game/prefs';
 import { copyText } from '../shared/copy';
 import { roomLink } from './link';
@@ -12,6 +12,8 @@ import { OnlineGame } from './OnlineGame';
 import { OnlineSession, type View } from './session';
 
 interface Props {
+  name: string;
+  onName(name: string): void;
   /** null: host a new room. */
   code: string | null;
   variant: VariantId;
@@ -19,15 +21,15 @@ interface Props {
   onHome: () => void;
 }
 
-export function OnlineScreen({ code, variant, difficulty, onHome }: Props) {
+export function OnlineScreen({ name, onName, code, variant, difficulty, onHome }: Props) {
   const [session, setSession] = useState<OnlineSession | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [practising, setPractising] = useState(false);
   // only the code this screen was opened with: creating a room must not start a second session
-  const opened = useRef({ code, variant });
+  const opened = useRef({ code, variant, name });
 
   useEffect(() => {
-    const s = new OnlineSession(opened.current.code, opened.current.variant);
+    const s = new OnlineSession(opened.current.code, opened.current.variant, opened.current.name);
     setSession(s);
     setView(s.view);
     const off = s.subscribe(() => setView(s.view));
@@ -49,7 +51,7 @@ export function OnlineScreen({ code, variant, difficulty, onHome }: Props) {
   const room = view.room;
 
   if (view.status === 'seated' && room && room.phase !== 'lobby') return <OnlineGame session={session} view={view} onHome={home} />;
-  if (view.status === 'seated' && practising) return <Game difficulty={difficulty} variant={view.variant} onHome={() => setPractising(false)} homeLabel="Back to invite" />;
+  if (view.status === 'seated' && practising) return <Game name={name} difficulty={difficulty} variant={view.variant} onHome={() => setPractising(false)} homeLabel="Back to invite" />;
 
   const page = (title: string, children?: ReactNode) => (
     <div className="home">
@@ -72,14 +74,15 @@ export function OnlineScreen({ code, variant, difficulty, onHome }: Props) {
       return page(view.online ? 'Connecting…' : 'Server unreachable', view.online ? null : <p className="tag">You can still play the computer from Home.</p>);
     case 'invite':
       return page(
-        `${NAMES[0]} invited you`,
+        `${view.host} invited you`,
         <>
           <p className="tag">
             A game of Gursha Fight: <b>{VARIANT_INFO[view.variant].name}</b>. {VARIANT_INFO[view.variant].blurb}
             <br />
-            You’ll be {NAMES[1]}, on the right.
+            You’ll be on the right.
           </p>
-          <button className="play" disabled={!view.online} onClick={() => session.join()}>
+          <NameField name={name} onChange={onName} />
+          <button className="play" disabled={!view.online} onClick={() => session.join(name)}>
             Join
           </button>
         </>,
@@ -98,7 +101,7 @@ export function OnlineScreen({ code, variant, difficulty, onHome }: Props) {
       return view.seat === 0 ? (
         page('Invite a friend', <Invite code={view.code!} variant={view.variant} joined={!!room?.seated[1]} onPractise={() => setPractising(true)} />)
       ) : (
-        page('Waiting for your friend to come back', <p className="tag">The game starts as soon as {NAMES[0]} is here.</p>)
+        page('Waiting for your friend to come back', <p className="tag">The game starts as soon as {room?.names[0]} is here.</p>)
       );
   }
 }

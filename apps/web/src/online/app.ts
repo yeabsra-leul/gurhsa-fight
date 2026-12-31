@@ -34,7 +34,7 @@ export class OnlineApp {
     onHud: (h: Hud) => void,
   ) {
     this.rules = rulesForVariant(session.view.variant);
-    this.view = new StageView(el, this.rules, onHud);
+    this.view = new StageView(el, this.rules, onHud, session.view.room?.names);
     this.predictor = new Predictor(this.rules);
     const latest = session.history[session.history.length - 1];
     if (latest) this.onSnapshot(latest, [], session.ack);

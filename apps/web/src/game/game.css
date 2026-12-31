@@ -49,3 +49,14 @@ footer p{margin:0;max-width:64ch}
 .net button{min-height:28px;padding:0 7px;margin-left:2px;font-size:13px;border-width:2px;border-radius:7px;box-shadow:none;background:#fff6df}
 .net button.on{background:#ffc72e;outline:2px solid #fff}
 .slow{margin-left:6px;vertical-align:-1px}
+.namefield{display:grid;gap:4px;justify-items:center;width:min(100%,360px)}
+.namefield label{font-weight:900}
+.namefield>div{display:flex;gap:10px;width:100%}
+.namefield input{flex:1;font:inherit;font-size:19px;text-align:center;min-height:52px;padding:6px 12px;border:3px solid #2b1210;border-radius:14px;background:#fff6df;color:#2b1210;-webkit-user-select:text;user-select:text}
+.namefield input:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.dice{display:grid;place-items:center;min-height:52px;width:56px;padding:0}
+.dice .roll{animation:roll .45s ease-out}
+@keyframes roll{from{transform:rotate(-360deg) scale(.6)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.dice .roll{animation:none}}
+.who span:first-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.who span:last-child{flex:none}
