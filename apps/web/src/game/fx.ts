@@ -1,8 +1,11 @@
 import { RULES, type GameEvent, type GameState } from '@gursha/core';
-import type { Bit } from '../art/port';
+import type { Bit, Stain } from '../art/port';
 import { foodRadius, handXAt, playerX } from '../art/port';
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+/** A gursha arriving this far below the other's mouth lands on their robe. */
+const ON_ROBE = 15;
+const MAX_STAINS = 8;
 
 interface Crumb extends Bit {
   vx: number;
@@ -16,6 +19,7 @@ export class Effects {
   shake = 0;
   say: [string, string] = ['', ''];
   private sayT: [number, number] = [0, 0];
+  stains: [Stain[], Stain[]] = [[], []];
 
   get bits(): Bit[] {
     return this.crumbs;
@@ -31,6 +35,20 @@ export class Effects {
     this.shake = 0;
     this.say = ['', ''];
     this.sayT = [0, 0];
+    this.stains = [[], []];
+  }
+
+  /**
+   * What a gursha that was not eaten leaves on the robe. Low throws land square on it; a near miss at the face
+   * only drips. `drop` is how far below the mouth it arrived, `fx` the event's seed.
+   */
+  private stain(to: 0 | 1, drop: number, size: number, near: boolean, fx: number): void {
+    const low = drop > ON_ROBE;
+    if (!low && !near) return;
+    const list = this.stains[to];
+    // under the resting arm, where it can be seen
+    list.push({ dx: -20 + ((fx * 97) % 1) * 46, dy: low ? Math.min(165, 95 + drop * 0.5) : 100, r: low ? 16 + 16 * size : 8 + 5 * size, seed: fx, age: 0 });
+    if (list.length > MAX_STAINS) list.shift();
   }
 
   private speak(i: number, text: string, seconds = 1): void {
@@ -63,6 +81,7 @@ export class Effects {
           const x = handXAt(W, ev.from, 1, ev.size) + (ev.from ? -1 : 1) * foodRadius(ev.size) * 1.4;
           this.spray(x, st.players[ev.from].y, ev.type === 'hit' ? 8 : ev.type === 'messy' ? 12 : 8);
           if (ev.type === 'hit') this.shake = 4 + ev.size * 8;
+          else this.stain(ev.to, st.players[ev.from].y - st.players[ev.to].y, ev.size, ev.type === 'messy', ev.fx);
           break;
         }
         case 'clash': {
@@ -97,6 +116,7 @@ export class Effects {
   update(dt: number): void {
     this.shake = Math.max(0, this.shake - dt * 30);
     this.sayT = [this.sayT[0] - dt, this.sayT[1] - dt];
+    for (const list of this.stains) for (const s of list) s.age += dt;
     this.crumbs = this.crumbs.filter((q) => (q.t -= dt) > 0);
     for (const q of this.crumbs) {
       q.vy += 900 * dt;

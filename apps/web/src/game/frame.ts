@@ -30,5 +30,5 @@ export function drawFrame(
   const playing = cur.phase === 'playing';
   const egg = playing && rules.eggPeriodTicks ? eggY(cur.phaseTick, rules) : null;
   const grandma = playing ? grandmaAt(cur.phaseTick, rules) : 'away';
-  drawScene(c, [viewOf(a, 0, fx.bubble(0), k, rules), viewOf(b, 1, fx.bubble(1), k, rules)], { W: L.W, top: L.top, time, bits: fx.bits, theme, egg, grandma });
+  drawScene(c, [viewOf(a, 0, fx.bubble(0), k, rules), viewOf(b, 1, fx.bubble(1), k, rules)], { W: L.W, top: L.top, time, bits: fx.bits, stains: fx.stains, theme, egg, grandma });
 }

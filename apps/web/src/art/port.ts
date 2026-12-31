@@ -69,6 +69,7 @@ let time = 0;
 let P: [PlayerView, PlayerView];
 let theme: Theme = 'classic';
 let grandma: 'away' | 'warn' | 'watch' = 'away';
+let stains: [readonly Stain[], readonly Stain[]] = [[], []];
 
 /** Where player i sits, and where their hand is at arm extension e: shared with the game's layout maths. */
 export const playerX = (W: number, i: number) => W / 2 + (i ? 1 : -1) * Math.min(W * 0.34, 350);
@@ -534,6 +535,8 @@ function body(i: number) {
     c.fillStyle = q;
     c.fillRect(x - 150, 566 + n * 9, 300, 9);
   });
+  // still clipped to the robe: a splat never leaves the cloth
+  for (const st of stains[i]!) splat(hx + st.dx * s, p.y + st.dy, st);
   c.restore();
   path('', () => {
     c.moveTo(x + bw, 600);
@@ -734,7 +737,64 @@ function bubble(i: number) {
   c.fillText(p.say, x, y);
 }
 
+/** Wot on a robe. It moves with its wearer and stays until the next round. */
+export interface Stain {
+  /** From the middle of the body toward the other player, and down from the mouth. */
+  dx: number;
+  dy: number;
+  r: number;
+  /** 0..1: fixes this splat's shape. */
+  seed: number;
+  /** Seconds since it landed: the drips run for a little. */
+  age: number;
+}
+
+/** One splat: a ragged blot soaking into the cloth, flecks around it, bits of food in it and drips below. */
+function splat(x: number, y: number, st: Stain) {
+  let a = Math.floor(st.seed * 1e9) >>> 0;
+  const rnd = () => {
+    a = (a * 1664525 + 1013904223) >>> 0;
+    return a / 4294967296;
+  };
+  const r = st.r;
+  const wot = theme === 'spicy' ? '#8f0f06' : '#b92a17';
+  // the greasy halo, wider than the sauce itself
+  c.globalAlpha = 0.35;
+  ell(x, y + r * 0.1, r * 1.45, r * 1.25, '#f08a2a', 0);
+  c.globalAlpha = 1;
+  const edge = Array.from({ length: 11 }, (_, n) => {
+    const t = (n / 11) * Math.PI * 2;
+    const d = r * (0.7 + rnd() * 0.55);
+    return [x + Math.cos(t) * d, y + Math.sin(t) * d * 0.85] as const;
+  });
+  const mid = (i: number) => {
+    const [p, q] = [edge[i % 11]!, edge[(i + 1) % 11]!];
+    return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] as const;
+  };
+  path(wot, () => {
+    c.moveTo(...mid(0));
+    for (let n = 1; n <= 11; n++) c.quadraticCurveTo(...edge[n % 11]!, ...mid(n));
+  }, 0);
+  // drips run down and end in a drop
+  const run = Math.min(1, st.age / 1.2);
+  for (let n = 0; n < 3; n++) {
+    const dx = (n - 1) * r * 0.55 + (rnd() - 0.5) * r * 0.3;
+    const len = r * (0.6 + rnd() * 1.6) * (0.25 + 0.75 * run);
+    const wide = r * (0.16 + rnd() * 0.12);
+    path(wot, () => c.roundRect(x + dx - wide / 2, y, wide, len + r * 0.5, wide / 2), 0);
+    ell(x + dx, y + len + r * 0.5, wide * 0.75, wide * 0.9, wot, 0);
+  }
+  for (let n = 0; n < 7; n++) {
+    const t = rnd() * Math.PI * 2;
+    const d = r * (1.2 + rnd() * 0.9);
+    ell(x + Math.cos(t) * d, y + Math.sin(t) * d, r * (0.07 + rnd() * 0.12), r * (0.07 + rnd() * 0.12), wot, 0);
+  }
+  ell(x - r * 0.15, y - r * 0.1, r * 0.42, r * 0.32, '#8a1c0e', 0);
+  for (const k of ['#f0b429', '#4d8b31', '#f0b429', '#b98a5e']) ell(x + (rnd() - 0.5) * r, y + (rnd() - 0.5) * r * 0.8, r * 0.15, r * 0.1, k, 0);
+}
+
 export interface SceneOpts {
+  stains?: [readonly Stain[], readonly Stain[]];
   /** Logical width (520 on the 360px phone layout) and the extra height above the 600-high scene. */
   W?: number;
   top?: number;
@@ -766,6 +826,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, views: [PlayerView, Pla
   P = views;
   theme = o.theme ?? 'classic';
   grandma = o.grandma ?? 'away';
+  stains = o.stains ?? [[], []];
   room();
   body(0);
   body(1);
