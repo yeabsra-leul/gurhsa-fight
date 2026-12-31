@@ -60,3 +60,5 @@ footer p{margin:0;max-width:64ch}
 @media (prefers-reduced-motion:reduce){.dice .roll{animation:none}}
 .who span:first-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .who span:last-child{flex:none}
+/* a phone has no room for the name and the wins side by side */
+@media(max-width:600px){.who,.r .who{flex-direction:column;gap:0;align-items:flex-start}.r .who{align-items:flex-end}.who span:first-child{max-width:100%}.who span:last-child{font-size:13px}}

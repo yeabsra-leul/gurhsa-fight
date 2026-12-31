@@ -8,7 +8,7 @@ export const HELP = touch
   ? 'Hold anywhere and slide to aim and build a gursha. Lift to feed.'
   : 'Move: W / S or ↑ / ↓.  Hold D or ← to build a gursha, release to feed.';
 
-const winsText = (n: number) => `${n} ${n === 1 ? 'win' : 'wins'}`;
+const winsText = (n: number, you: boolean) => `${you ? 'You · ' : ''}${n} ${n === 1 ? 'win' : 'wins'}`;
 
 /** Signal bars with only the first one lit. */
 function SlowIcon() {
@@ -54,7 +54,7 @@ export function GameView({ refs, hud, me, names, subtitle, help, banner, big, bu
   const name = (i: 0 | 1) => (
     <span>
       {slow?.[i] ? <SlowIcon /> : null}
-      {i === me ? `${names[i]} (you)` : names[i]}
+      {names[i]}
     </span>
   );
   const text = banner || hud.banner;
@@ -65,7 +65,7 @@ export function GameView({ refs, hud, me, names, subtitle, help, banner, big, bu
         <div className="l">
           <div className="who">
             {name(0)}
-            <span>{winsText(hud.wins[0])}</span>
+            <span>{winsText(hud.wins[0], me === 0)}</span>
           </div>
           <div className="bar" role="img" aria-label={`How full ${names[0]} is`}>
             <i ref={refs.bar0} />
@@ -75,7 +75,7 @@ export function GameView({ refs, hud, me, names, subtitle, help, banner, big, bu
         <div className="r">
           <div className="who">
             {name(1)}
-            <span>{winsText(hud.wins[1])}</span>
+            <span>{winsText(hud.wins[1], me === 1)}</span>
           </div>
           <div className="bar" role="img" aria-label={`How full ${names[1]} is`}>
             <i ref={refs.bar1} />
